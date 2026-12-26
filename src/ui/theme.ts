@@ -1,0 +1,41 @@
+/** Global Soft Coral design tokens; overlays protect text on photography/video. */
+const palette = {
+  primary: "#FF8585",
+  primaryPressed: "#EF6B76",
+  bg: "#101114",
+  panel: "#1B1D25",
+  elevated: "#22242E",
+  selected: "#302328",
+  line: "#2B2E38",
+  text: "#F8F9FC",
+  secondary: "#B4B7C3",
+  subdued: "#858A99",
+  onPrimary: "#101114",
+  success: "#4ADE80",
+  error: "#F87171",
+  warning: "#FBBF24",
+  primaryHover: "#FF9A9A",
+  focus: "#FFB6B6",
+  track: "#575B68",
+  overlay: "#101114E6",
+  overlayMid: "#10111499",
+  overlayLight: "#10111455",
+  overlayFaint: "#10111422",
+  transparent: "transparent",
+  clear: "#10111400",
+  scrim: "#101114CC",
+  textOverlay: "#000000",
+  outlineOverlay: "#FFFFFF66",
+  dividerOverlay: "#FFFFFF28",
+  japanFlag: "#D92043",
+} as const;
+
+export const color = {
+  ...palette,
+  // Compatibility aliases for existing components.
+  accent: palette.primary,
+  muted: palette.secondary,
+  white: palette.text,
+  green: palette.success,
+  gold: palette.warning,
+} as const;

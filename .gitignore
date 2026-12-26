@@ -33,3 +33,55 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Scenavio public repository exclusions
+# Private assets, characters, stories, and generated content registries.
+/assets/
+/src/content/
+/production/
+/dist/
+/README.md
+/CREDITS.md
+/CONTENT_HIERARCHY.md
+/PLAN.md
+/scripts/conversation-smoke.cjs
+/scripts/smoke.cjs
+/scripts/importBreakfast.ts
+/scripts/offline-check.cjs
+/src/media/clips.ts
+/src/media/sounds.ts
+/src/ui/WorldArtwork.tsx
+/tests/conversation.test.ts
+/tests/sequence.test.ts
+/tests/story.test.ts
+/tests/series-catalog.test.ts
+
+# Local signing credentials and cloud secrets.
+/credentials/
+.env*
+!.env.example
+**/keystore.properties
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+**/google-services.json
+**/GoogleService-Info.plist
+.dev.vars
+.dev.vars.*
+.wrangler/
+
+# Dependencies, generated builds, caches and local data.
+node_modules/
+.expo/
+.tools/
+android/
+ios/
+*.log
+*.apk
+*.aab
+*.sqlite*
+*.db
+.DS_Store
