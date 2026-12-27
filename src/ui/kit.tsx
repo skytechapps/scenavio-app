@@ -38,7 +38,7 @@ export function useLayout() {
     inner: Math.max(0, Math.min(width - pad * 2, layout.content)) };
 }
 type CopyProps = TextProps & { variant?: keyof typeof type; size?: number; weight?: keyof typeof fonts; tint?: string };
-export function Bone({ width, height, radius: r = radius.small, style }: { width?: number | `${number}%`; height: number; radius?: number; style?: StyleProp<ViewStyle> }) {
+export function Bone({ width, height, radius: r = radius.small, style }: { width?: number | `${number}%`; height?: number; radius?: number; style?: StyleProp<ViewStyle> }) {
   const reduced = useMotionPreference();
   const opacity = useRef(new Animated.Value(0.45)).current;
   useEffect(() => {
@@ -85,7 +85,7 @@ export function Art({ name, position = "center" }: { name: string; position?: st
   );
   return (
     <View style={fill}>
-      {!loaded && <Bone width="100%" height={200} radius={0} style={fill} />}
+      {!loaded && <Bone radius={0} style={fill} />}
       <Image
         accessible={false}
         source={useRemote ? { uri: remote } : images[name]}
@@ -230,7 +230,7 @@ export function Chip({ text, selected, onPress }: { text: string; selected: bool
       active={selected}
       label={text}
       onPress={onPress}
-      style={[center, { borderRadius: radius.control }]}
+      style={[center, { borderRadius: radius.control, flexShrink: 1 }]}
     >
       <View style={[row, center, { maxWidth: "100%", minHeight: 36, gap: space.micro,
         paddingHorizontal: space.sm, paddingVertical: space.micro, borderRadius: radius.control,

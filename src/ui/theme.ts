@@ -45,12 +45,12 @@ export const radius = { small: 8, control: 12, card: 16, sheet: 20, pill: 999 } 
 export const icon = { small: 16, control: 20, nav: 22, feature: 28, stroke: 2 } as const;
 export const size = { target: 48, header: 52, nav: 56, portrait: 32, artwork: 16 / 9 } as const;
 export const layout = { phone: 640, tablet: 768, desktop: 960, content: 1120, reading: 736, sheet: 480,
-  episodeMin: 152, worldMin: 160, cardMax: 320 } as const;
+  episodeMin: 180, worldMin: 160, cardMax: 320 } as const;
 export const motion = { press: 120, small: 160, screen: 220, sheet: 280, progress: 240 } as const;
 export const fonts = { regular: "Jakarta", medium: "Medium", semi: "Semi", bold: "Bold", heavy: "Heavy" } as const;
 export const type = {
-  title: { size: 26, line: 34, weight: "bold" },
-  section: { size: 20, line: 28, weight: "bold" },
+  title: { size: 24, line: 32, weight: "bold" },
+  section: { size: 18, line: 26, weight: "bold" },
   card: { size: 16, line: 24, weight: "semi" },
   body: { size: 15, line: 24, weight: "regular" },
   button: { size: 14, line: 20, weight: "semi" },

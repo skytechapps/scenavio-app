@@ -1,6 +1,7 @@
 import { View } from "react-native";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { Asset } from "expo-asset";
+import { clearPreloadedSource, preload as preloadAudio } from "expo-audio";
 import Animated, { FadeIn } from "react-native-reanimated";
 import type { Character, Episode, Phrase, Reaction } from "@/story/schema";
 import { Art, color, fill, T } from "@/ui/kit";
@@ -29,9 +30,22 @@ export function preload(ep: Episode) {
     /* The player retries per line. */
   });
 }
-export function useVoice(phrase: Phrase, autoplay = false, provider = bundled) {
+export function useVoice(phrase: Phrase, autoplay = false, provider = bundled, prepare = false) {
   const source = useMemo(() => provider.resolve(phrase), [provider, phrase]);
-  return useTrack(source, autoplay);
+  const audioSource = typeof source === "object" ? source?.uri : source;
+  useEffect(() => {
+    if (!prepare || !audioSource) return;
+    let active = true;
+    // Preload visible outcome words only; release the memory when the card leaves.
+    void Promise.resolve(preloadAudio(audioSource)).then(() => {
+      if (!active) return Promise.resolve(clearPreloadedSource(audioSource));
+    }).catch(() => {});
+    return () => {
+      active = false;
+      void Promise.resolve(clearPreloadedSource(audioSource)).catch(() => {});
+    };
+  }, [audioSource, prepare]);
+  return useTrack(source, autoplay, prepare);
 }
 export function VoiceFeedback({ voice }: { voice: ReturnType<typeof useVoice> }) {
   if (!voice.available || (!voice.failed && !voice.loading && !voice.playing)) return null;

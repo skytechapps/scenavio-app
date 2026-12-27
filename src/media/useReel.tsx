@@ -20,15 +20,32 @@ export function useReel(source: number | string, rate: number, muted: boolean, t
   const [hasFrame, setHasFrame] = useState(false);
   const latest = useRef(tick);
   latest.current = tick;
-  const player = useVideoPlayer(source, (p) => {
+  const videoSource = useMemo(
+    () => typeof source === "string" && /^https?:\/\//i.test(source)
+      ? { uri: source, useCaching: true }
+      : source,
+    [source],
+  );
+  const player = useVideoPlayer(videoSource, (p) => {
     p.timeUpdateEventInterval = 0.03;
     p.preservesPitch = true;
     p.seekTolerance = { toleranceBefore: 0, toleranceAfter: 0 };
+    // Keep more of a streamed reel ready ahead of playback. Do not relax seek
+    // accuracy: branch choices and captions use the reel's exact timestamps.
+    p.bufferOptions = {
+      preferredForwardBufferDuration: 30,
+      minBufferForPlayback: 1.5,
+      prioritizeTimeOverSizeThreshold: true,
+      waitsToMinimizeStalling: true,
+    };
     p.muted = muted;
     p.playbackRate = rate;
   });
   const { isPlaying } = useEvent(player, "playingChange", { isPlaying: player.playing });
   const { status } = useEvent(player, "statusChange", { status: player.status });
+  useEffect(() => {
+    setHasFrame(false);
+  }, [source]);
   useEffect(() => {
     player.muted = muted;
   }, [player, muted]);
@@ -58,13 +75,13 @@ export function useReel(source: number | string, rate: number, muted: boolean, t
       },
       retry(ms: number, resume: boolean) {
         quietly(async () => {
-          await player.replaceAsync(source);
+          await player.replaceAsync(videoSource);
           player.currentTime = ms / 1000;
           if (resume) player.play();
         });
       },
     }),
-    [player, source],
+    [player, videoSource],
   );
   return {
     controls,

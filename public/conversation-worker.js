@@ -1,9 +1,10 @@
-// Only serve assets explicitly downloaded in Learning settings. Navigation
-// remains network-first so that new app releases can replace an old shell.
+// Serve only explicitly downloaded assets. Navigation remains network-first.
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
-  if (request.method !== "GET" || url.origin !== self.location.origin) return;
+  if (request.method !== "GET") return;
   if (request.mode === "navigate" && url.pathname !== "/play") return;
   event.respondWith(offline(request));
 });
@@ -18,7 +19,7 @@ async function offline(request) {
     }
   }
   for (const name of await caches.keys()) {
-    if (!name.startsWith("scenavio-conversation-v1-")) continue;
+    if (!name.startsWith("scenavio-conversation-v1-") && !name.startsWith("scenavio-episode-")) continue;
     const cache = await caches.open(name);
     const hit = await cache.match(request.url);
     if (!hit) continue;

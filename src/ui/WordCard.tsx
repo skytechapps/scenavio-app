@@ -1,18 +1,19 @@
 import { useState } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { Bookmark, Volume2 } from "lucide-react-native";
 import { toggle, usePlayer } from "@/player/store";
 import type { Word } from "@/story/schema";
-import { useVoice, VoiceFeedback } from "@/media/Player";
+import { useVoice } from "@/media/Player";
 import { languages } from "@/content/catalog";
 import { Button, color, panel, Round, row, T } from "./kit";
 import { space } from "./theme";
 
-export function WordCard({ word, practice = false }: { word: Word; practice?: boolean }) {
+export function WordCard({ word, practice = false, preloadPronunciation = false }: { word: Word; practice?: boolean; preloadPronunciation?: boolean }) {
   const { words, update } = usePlayer();
+  const { fontScale } = useWindowDimensions();
   const [revealed, reveal] = useState(!practice);
-  const audio = useVoice(word);
-  const example = useVoice(word.example);
+  const audio = useVoice(word, false, undefined, preloadPronunciation);
+  const example = useVoice(word.example, false, undefined, preloadPronunciation);
   const selected = words.includes(word.id);
   return (
     <View style={panel}>
@@ -26,6 +27,8 @@ export function WordCard({ word, practice = false }: { word: Word; practice?: bo
           </T>
           {word.reading && <T variant="reading" tint={color.muted}>{word.reading}</T>}
         </View>
+        <View style={{ alignItems: "flex-end", minWidth: 100, gap: space.micro }}>
+        <View style={[row, { gap: space.micro }]}>
         {audio.available && (
           <Round
             icon={Volume2}
@@ -43,8 +46,17 @@ export function WordCard({ word, practice = false }: { word: Word; practice?: bo
           selected={selected}
           onPress={() => update({ words: toggle(words, word.id) })}
         />
+        </View>
+        <View style={{ height: 36 * Math.max(1, fontScale), width: 100, alignItems: "flex-end" }}>
+          {((audio.available && (audio.loading || audio.failed || audio.playing)) ||
+            (example.available && (example.loading || example.failed || example.playing))) && (
+            <T accessibilityLiveRegion="polite" numberOfLines={2} variant="meta" tint={color.muted} style={{ textAlign: "right" }}>
+              {(audio.failed || example.failed) ? "Couldn’t load" : (audio.loading || example.loading) ? "Loading…" : "Playing"}
+            </T>
+          )}
+        </View>
+        </View>
       </View>
-      <VoiceFeedback voice={audio} />
       {revealed ? (
         <>
           <T variant="card">
@@ -66,7 +78,6 @@ export function WordCard({ word, practice = false }: { word: Word; practice?: bo
               }}
             />
           )}
-          <VoiceFeedback voice={example} />
         </>
       ) : (
         <Button text="Reveal meaning" onPress={() => reveal(true)} />
