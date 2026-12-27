@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, Platform, Pressable, ScrollView, View, type TextStyle } from "react-native";
+import { BackHandler, FlatList, Platform, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { router } from "expo-router";
-import { LinearGradient } from "expo-linear-gradient";
 import {
   ArrowRight,
   Bookmark,
@@ -13,6 +12,7 @@ import {
   Maximize,
   MessageCircle,
   Minimize,
+  Ellipsis,
   Pause,
   Play,
   Repeat1,
@@ -27,14 +27,15 @@ import {
 } from "lucide-react-native";
 import { finish } from "@/player/progress";
 import { catalog } from "@/content/catalog";
-import { useVoice } from "@/media/Player";
+import { useVoice, VoiceFeedback } from "@/media/Player";
 import { useConversation } from "@/player/useConversation";
 import { toggle, usePlayer } from "@/player/store";
 import type { Episode } from "@/story/schema";
 import { nextInSeries } from "@/story/sequence";
-import { Button, center, color, fill, Hit, row, T, useLayout } from "./kit";
+import { Bone, Button, center, color, fill, Hit, row, T, useLayout } from "./kit";
 import { LearningSheet, type Sheet } from "./LearningSheet";
 import { time, Transcript } from "./Transcript";
+import { icon, layout, radius, size, space, surface, type } from "./theme";
 
 type Player = ReturnType<typeof useConversation>;
 type Tab = "Watch" | "Practice" | "Vocabulary";
@@ -44,41 +45,80 @@ const modes: [Tab, LucideIcon][] = [
   ["Vocabulary", BookOpen],
 ];
 
+export function PlayerLoading({ ep }: { ep: Episode }) {
+  const { width, height } = useLayout();
+  const split = width >= layout.tablet || (width > height && width >= 540);
+  const body = Math.min(width, layout.content);
+  const media = split ? Math.floor((body - space.md) * 0.55) : body;
+  const mediaHeight = Math.min(media / size.artwork, height * (split ? 0.55 : 0.29));
+  return <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }}>
+    <View style={{ flex: 1, width: body, alignSelf: "center", gap: space.xs }}>
+      <View style={[row, { minHeight: size.header, gap: space.xs, paddingHorizontal: space.micro }]}>
+        <Icon label="Leave episode" icon={X} onPress={() => router.canGoBack() ? router.back() : router.replace("/explore")} />
+        <T variant="card" style={{ flex: 1 }} numberOfLines={1}>{ep.title}</T>
+        <Bone width={size.target} height={size.target} radius={radius.control} />
+      </View>
+      <View style={{ flexDirection: split ? "row" : "column", gap: space.sm, flex: 1, minHeight: 0 }}>
+        <View style={{ width: media, gap: 0 }}>
+          <Bone width={media} height={mediaHeight} radius={0} />
+          <View style={{ backgroundColor: color.panel, padding: space.sm, gap: space.xs }}>
+            <T accessibilityLiveRegion="polite" variant="meta" tint={color.muted}>Loading episode…</T>
+            <Bone width="78%" height={16} />
+            <Bone width="52%" height={12} />
+            <Bone width="64%" height={12} />
+          </View>
+          <View style={[row, { backgroundColor: color.panel, justifyContent: "space-evenly", paddingVertical: space.xs, borderBottomLeftRadius: radius.card, borderBottomRightRadius: radius.card }]}>
+            {[0,1,2,3,4].map((i) => <Bone key={i} width={size.target} height={size.target} radius={radius.control} />)}
+          </View>
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: space.xs, padding: space.sm }}>
+          <Bone width="40%" height={14} />
+          {[0,1,2,3,4].map((i) => (
+            <View key={i} style={{ gap: 6, paddingVertical: space.micro }}>
+              <Bone width={`${55 + (i % 3) * 15}%`} height={14} />
+              <Bone width={`${35 + (i % 2) * 20}%`} height={10} />
+            </View>
+          ))}
+        </View>
+      </View>
+    </View>
+  </SafeAreaView>;
+}
 function PracticeLine({ player: p }: { player: Player }) {
   const voice = useVoice(p.turn.scene.dialogue);
   return (
     <View style={[row, { gap: 8, flexWrap: "wrap", paddingHorizontal: 12, paddingVertical: 8 }]}>
       <T style={{ flex: 1 }} size={13} tint={color.muted}>Your turn: say the line aloud.</T>
-      {!voice.failed && <Hit label="Hear original line" onPress={() => voice.replay()} style={{ padding: 8 }}>
+      {voice.available && <Hit label="Hear original line" onPress={() => voice.replay()} style={center}>
         <Volume2 size={19} color={color.accent} />
       </Hit>}
       <Button text="Continue" onPress={p.toggle} />
+      <VoiceFeedback voice={voice} />
     </View>
   );
 }
 
-function LessonWords({ ep, inspect }: { ep: Episode; inspect: (word: Episode["vocabulary"][number]) => void }) {
+function LessonWords({ ep, inspect, footer }: { ep: Episode; inspect: (word: Episode["vocabulary"][number]) => void; footer: React.ReactElement | null }) {
   const { words, update } = usePlayer();
   return (
-    <ScrollView contentContainerStyle={{ padding: 12, gap: 8, paddingBottom: 28 }}>
-      <T size={17} weight="bold">Words in this lesson</T>
-      {ep.vocabulary.map((word) => {
+    <FlatList data={ep.vocabulary} keyExtractor={word => word.id} contentContainerStyle={{ padding: space.sm, gap: space.xs }}
+      ListHeaderComponent={<T variant="card">Words in this lesson</T>} ListFooterComponent={footer}
+      renderItem={({ item: word }) => {
         const saved = words.includes(word.id);
         return (
-          <View key={word.id} style={[row, { backgroundColor: color.panel, borderRadius: 14, padding: 12, gap: 8 }]}>
+          <View style={[surface, row, { paddingHorizontal: space.sm, paddingVertical: space.xs, gap: space.xs }]}>
             <Hit label={`Explore ${word.text}`} onPress={() => inspect(word)} style={{ flex: 1, gap: 3 }}>
-              <T size={19} weight="bold">{word.text}</T>
-              <T size={13} tint={color.muted}>{word.reading}</T>
+              <T variant="native">{word.text}</T>
+              <T variant="reading" tint={color.muted}>{word.reading}</T>
               <T size={14}>{word.meaning}</T>
             </Hit>
             <Hit label={`${saved ? "Unsave" : "Save"} word ${word.text}`}
-              onPress={() => update({ words: toggle(words, word.id) })} style={{ padding: 10 }}>
+              active={saved} onPress={() => update({ words: toggle(words, word.id) })} style={center}>
               <Bookmark size={20} color={saved ? color.accent : color.muted} fill={saved ? color.accent : color.transparent} />
             </Hit>
           </View>
         );
-      })}
-    </ScrollView>
+      }} />
   );
 }
 
@@ -94,7 +134,7 @@ function Icon({
   active?: boolean;
 }) {
   return (
-    <Hit label={label} onPress={onPress} active={active} style={[center, { height: 42, width: 38 }]}>
+    <Hit label={label} onPress={onPress} active={active} style={[center, { borderRadius: radius.control, backgroundColor: active ? color.selected : color.transparent }]}>
       <Icon size={20} color={active ? color.accent : color.text} />
     </Hit>
   );
@@ -108,12 +148,18 @@ function Scrubber({ player: p }: { player: Player }) {
   const value = Math.max(0, Math.min(1, position / p.duration));
   const at = (x: number) => Math.min(1, Math.max(0, x / Math.max(width, 1))) * p.duration;
   return (
-    <View style={[row, { gap: 10, paddingHorizontal: 13 }]}>
+    <View style={[row, { gap: space.sm, paddingHorizontal: space.sm }]}>
       <T size={12} weight="bold">
         {time(position)}
       </T>
       <View
-        style={{ flex: 1, height: 28, justifyContent: "center" }}
+        style={{ flex: 1, minHeight: size.target, justifyContent: "center" }}
+        {...(Platform.OS === "web" ? { tabIndex: 0 as const, onKeyDown: (e: React.KeyboardEvent) => {
+          if (["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) {
+            e.preventDefault();
+            p.seek(e.key === "Home" ? 0 : e.key === "End" ? p.duration : position + (e.key === "ArrowRight" ? 1000 : -1000));
+          }
+        } } : {})}
         accessible
         accessibilityRole="adjustable"
         accessibilityLabel="Conversation timeline"
@@ -178,32 +224,37 @@ function Controls({
   speed,
   full,
   expand,
+  width,
 }: {
   player: Player;
   speed: () => void;
   full: boolean;
   expand: () => void;
+  width: number;
 }) {
   const { voice, assistance, update } = usePlayer();
-  const { width } = useLayout();
+  const [more, showMore] = useState(false);
+  const compact = width < size.target * 8 + space.md;
+  const extras = <>
+    <Icon label="Replay conversation" icon={RotateCcw} onPress={p.restart} />
+    <Icon label={p.loop ? "Stop repeating" : "Repeat sentence"} active={p.loop} icon={Repeat1} onPress={p.repeat} />
+    <Icon label={voice ? "Mute" : "Unmute"} icon={voice ? Volume2 : VolumeX} onPress={() => update({ voice: !voice })} />
+  </>;
   return (
     <View
       style={{
         backgroundColor: color.panel,
-        paddingBottom: 5,
-        borderBottomLeftRadius: 16,
-        borderBottomRightRadius: 16,
+        borderBottomLeftRadius: radius.card, borderBottomRightRadius: radius.card,
       }}
     >
       <Scrubber player={p} />
-      <View style={[row, { justifyContent: "space-evenly", paddingHorizontal: width < 360 ? 0 : 6 }]}>
-        <Icon label="Replay conversation" icon={RotateCcw} onPress={p.restart} />
+      <View style={[row, { justifyContent: "space-evenly", flexWrap: "wrap" }]}>
         <Icon label="Previous dialogue" icon={SkipBack} onPress={() => p.replay(p.index - 1)} />
         <Hit
           primary
           label={p.playing ? "Pause" : p.stop === "decide" ? "Replay question" : p.stop === "hold" || p.stop === "practice" ? "Continue" : "Play video"}
           onPress={p.toggle}
-          style={[center, { height: 41, width: 41, borderRadius: 21, backgroundColor: color.accent }]}
+          style={[center, { borderRadius: radius.pill, backgroundColor: color.accent }]}
         >
           {p.stop === "decide" ? (
             <RotateCcw size={20} color={color.onPrimary} />
@@ -214,28 +265,22 @@ function Controls({
           )}
         </Hit>
         <Icon label="Next dialogue" icon={SkipForward} onPress={p.next} />
-        <Icon
-          label={p.loop ? "Stop repeating" : "Repeat sentence"}
-          active={p.loop}
-          icon={Repeat1}
-          onPress={p.repeat}
-        />
-        <Hit label="Playback speed" onPress={speed} style={[center, { height: 40, minWidth: 44 }]}>
+        <Hit label="Playback speed" onPress={speed} style={center}>
           <T size={14} weight="heavy" tint={assistance.rate === 1 ? color.text : color.accent}>
             {assistance.rate}×
           </T>
         </Hit>
-        <Icon
-          label={voice ? "Mute" : "Unmute"}
-          icon={voice ? Volume2 : VolumeX}
-          onPress={() => update({ voice: !voice })}
-        />
+        {!compact && extras}
+        {compact && <Hit label="More playback controls" expanded={more} active={more} onPress={() => showMore(!more)} style={center}>
+          <Ellipsis size={icon.control} color={more ? color.accent : color.text} />
+        </Hit>}
         <Icon
           label={full ? "Exit fullscreen" : "Fullscreen"}
           icon={full ? Minimize : Maximize}
           onPress={expand}
         />
       </View>
+      {compact && more && <View style={[row, { justifyContent: "space-evenly" }]}>{extras}</View>}
     </View>
   );
 }
@@ -243,8 +288,8 @@ function Controls({
 function Decision({ player: p }: { player: Player }) {
   const { translations, assistance } = usePlayer();
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }}>
-      <T size={12} weight="bold" tint={color.accent}>PAUSED · CHOOSE A RESPONSE TO CONTINUE</T>
+    <ScrollView contentContainerStyle={{ padding: space.sm, gap: space.xs }}>
+      <T variant="label" tint={color.accent}>Your response · Video paused</T>
       <T size={18} weight="bold">
         {p.turn.timing.prompt}
       </T>
@@ -256,11 +301,7 @@ function Decision({ player: p }: { player: Player }) {
           style={[
             row,
             {
-              backgroundColor: color.panel,
-              borderRadius: 16,
-              padding: 15,
-              borderWidth: 1,
-              borderColor: color.accent,
+              ...surface, padding: space.sm, gap: space.xs,
             },
           ]}
         >
@@ -284,27 +325,20 @@ function Decision({ player: p }: { player: Player }) {
 
 export function ConversationPlayer({ ep }: { ep: Episode }) {
   const p = useConversation(ep);
-  const { height, width, phone } = useLayout();
+  const { height, width, fontScale } = useLayout();
   const { translations, assistance } = usePlayer();
   const [sheet, open] = useState<Sheet | null>(null);
   const [tab, setTab] = useState<Tab>("Watch");
   const [full, setFull] = useState(false);
-  const compact = height < 600;
-  const landscape = width > height && height < 540;
+  const split = !full && (width >= layout.tablet || (width > height && width >= 540));
   const reel = ep.conversation!;
   const nextEpisode = nextInSeries(catalog, ep);
   const line = p.turn.scene.dialogue;
-  const reading = assistance.reading && !p.failed && line.reading !== line.text ? line.reading : undefined;
-  const smallCaptions = !full && (phone || landscape);
-  const captionStyle: TextStyle = {
-    letterSpacing: 0,
-    textAlign: smallCaptions ? "left" : "center",
-    textShadowColor: color.textOverlay,
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 5,
-  };
+  const reading = assistance.reading && line.reading !== line.text ? line.reading : undefined;
   const deciding = p.stop === "decide";
-  const maxWidth = Math.min(width, Math.max(540, Math.min(940, height * 0.82)));
+  const maxWidth = full ? width : Math.min(width, layout.content);
+  const gutter = split ? space.md : 0;
+  const mediaWidth = split ? Math.floor((maxWidth - gutter) * 0.55) : maxWidth;
   function expand() {
     if (Platform.OS === "web") {
       if (document.fullscreenElement) void document.exitFullscreen();
@@ -343,28 +377,24 @@ export function ConversationPlayer({ ep }: { ep: Episode }) {
   const latestReplay = useRef(p.replay);
   latestReplay.current = p.replay;
   const replay = useCallback((i: number) => latestReplay.current(i), []);
-  const maxHeight = (height - (compact ? 170 : 182)) * (compact ? 0.48 : 0.59);
-  const videoHeight = Math.min((maxWidth * 9) / 16, maxHeight);
+  const captionHeight = space.xs * 2 + fontScale * (type.native.line + (assistance.reading ? type.reading.line : 0)
+    + (translations ? type.secondary.line : 0));
+  const videoWidth = Math.min(mediaWidth, Math.max(128, height *
+    (full ? (deciding ? 0.30 : 0.72) : split ? 0.55 : 0.29) * size.artwork));
+  const nextLink = nextEpisode ? <Hit label={`Next episode: ${nextEpisode.title}`} onPress={() => {
+    p.pause(); router.replace({ pathname: "/play", params: { id: nextEpisode.id } });
+  }} style={[row, { gap: space.xs, padding: space.sm }]}>
+    <View style={{ flex: 1 }}><T variant="label" tint={color.muted}>Next episode</T><T variant="card">{nextEpisode.title}</T></View>
+    <ArrowRight size={icon.control} color={color.accent} />
+  </Hit> : null;
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: full ? color.textOverlay : color.bg }}>
-      <StatusBar hidden={full} />
-      <View
-        style={{
-          flex: 1,
-          width: "100%",
-          alignSelf: "center",
-          maxWidth: full || landscape ? undefined : maxWidth,
-        }}
-      >
-        <View style={{ display: full ? "none" : "flex" }}>
-          <View style={[row, { gap: 8, paddingHorizontal: 8, height: compact ? 42 : 54 }]}>
+      <StatusBar hidden={full} style="light" />
+      <View style={{ flex: 1, width: maxWidth, alignSelf: "center" }}>
+        <View style={{ display: full ? "none" : "flex", flexDirection: split ? "row" : "column", alignItems: split ? "center" : "stretch" }}>
+          <View style={[row, { flex: split ? 1 : undefined, gap: space.micro, paddingHorizontal: space.micro, minHeight: size.header }]}>
             <Icon label="Leave episode" icon={X} onPress={leave} />
-            <T
-              weight="heavy"
-              numberOfLines={1}
-              size={phone ? 16 : 20}
-              style={{ flex: 1, textAlign: "center" }}
-            >
+            <T accessibilityRole="header" variant="card" style={{ flex: 1 }}>
               {ep.title}
             </T>
             <Icon label="Learning settings" icon={SlidersHorizontal} onPress={() => openSheet("settings")} />
@@ -374,10 +404,8 @@ export function ConversationPlayer({ ep }: { ep: Episode }) {
               row,
               {
                 backgroundColor: color.panel,
-                marginHorizontal: 12,
-                padding: 3,
-                borderRadius: 14,
-                marginBottom: compact ? 4 : 10,
+                marginHorizontal: space.xs, marginVertical: space.micro, borderRadius: radius.control,
+                width: split ? Math.min(maxWidth * 0.46, 416) : undefined,
               },
             ]}
           >
@@ -398,15 +426,13 @@ export function ConversationPlayer({ ep }: { ep: Episode }) {
                     center,
                     {
                       flex: 1,
-                      gap: 7,
-                      height: compact ? 31 : 37,
-                      borderRadius: 11,
+                      gap: space.micro, paddingVertical: space.micro, borderRadius: radius.control,
                       backgroundColor: selected ? color.selected : color.transparent,
                     },
                   ]}
                 >
-                  <Glyph size={17} color={selected ? color.accent : color.muted} />
-                  <T weight="bold" size={14} tint={selected ? color.accent : color.muted}>
+                  {width / fontScale > 365 && <Glyph size={icon.small} color={selected ? color.accent : color.muted} />}
+                  <T variant="button" style={{ flexShrink: 1, textAlign: "center" }} tint={selected ? color.accent : color.muted}>
                     {name}
                   </T>
                 </Hit>
@@ -414,98 +440,69 @@ export function ConversationPlayer({ ep }: { ep: Episode }) {
             })}
           </View>
         </View>
-        {!full && tab === "Practice" && (
-          <View style={[row, { gap: 6, paddingHorizontal: 12, paddingBottom: 8, flexWrap: "wrap" }]}>
-            <T size={13} tint={color.muted}>Choose your character:</T>
-            {reel.cast.map((actor) => (
-              <Hit key={actor.id} label={`Practice as ${actor.name}`} active={p.practiceActor === actor.id}
-                onPress={() => p.practice(actor.id)}
-                style={{ paddingHorizontal: 10, paddingVertical: 7, borderRadius: 12,
-                  backgroundColor: p.practiceActor === actor.id ? color.accent : color.panel }}>
-                <T size={13} weight="bold" tint={p.practiceActor === actor.id ? color.onPrimary : color.text}>{actor.name}</T>
-              </Hit>
-            ))}
-          </View>
-        )}
-        <View style={{ flex: 1, flexDirection: landscape && !full ? "row" : "column" }}>
-          <View style={full ? { flex: 1 } : landscape ? { width: "50%" } : {}}>
-            <View
-              style={{
-                backgroundColor: color.bg,
-                height: full || landscape ? undefined : videoHeight,
-                flex: full || landscape ? 1 : undefined,
-                overflow: "hidden",
-                borderTopLeftRadius: phone || full ? 0 : 16,
-                borderTopRightRadius: phone || full ? 0 : 16,
-              }}
-            >
-              {p.video}
-              <Pressable style={fill} onPress={p.toggle} accessibilityLabel="Toggle playback" />
-              {!p.playing && !p.stop && !p.failed && (
-                <View pointerEvents="none" style={[fill, center]}>
-                  <View
-                    style={[
-                      center,
-                      { height: 53, width: 53, borderRadius: 27, backgroundColor: color.overlayMid },
-                    ]}
-                  >
-                    <Play size={25} color={color.text} fill={color.text} />
-                  </View>
+        <View style={{ flex: 1, minHeight: 0, flexDirection: split ? "row" : "column", gap: gutter }}>
+          <View style={{ width: mediaWidth, minHeight: 0, flex: full ? 1 : undefined,
+            maxHeight: split || full ? undefined : "64%" }}>
+            <ScrollView style={{ flexGrow: full ? 1 : 0, flexShrink: 1, backgroundColor: color.panel }}
+              contentContainerStyle={{ alignItems: "stretch", justifyContent: full ? "center" : "flex-start", flexGrow: 1 }}>
+              <View style={{ backgroundColor: color.textOverlay, alignItems: "center" }}>
+                <View style={{ width: videoWidth, aspectRatio: size.artwork, overflow: "hidden" }}>
+                  {p.video}
+                  {p.loading && !p.failed && !p.hasFrame && (
+                    <View pointerEvents="none" style={fill}>
+                      <Bone height={videoWidth / size.artwork} radius={0} />
+                    </View>
+                  )}
+                  <Hit label="Toggle playback" onPress={p.toggle} style={fill}><View /></Hit>
                 </View>
-              )}
-              <LinearGradient
-                pointerEvents="none"
-                colors={[color.transparent, color.overlayMid, color.overlay]}
-                locations={[0, 0.4, 1]}
-                style={{
-                  position: "absolute",
-                  bottom: 0,
-                  left: 0,
-                  right: 0,
-                  alignItems: smallCaptions ? "flex-start" : "center",
-                  paddingTop: 20,
-                  paddingBottom: 9,
-                  paddingHorizontal: 14,
-                  gap: 2,
-                }}
-              >
-                <T style={captionStyle} size={full ? 26 : smallCaptions ? 17 : 23} weight="bold">
-                  {p.failed ? "Video unavailable" : line.text}
-                </T>
-                {reading && (
-                  <T
-                    style={captionStyle}
-                    weight="bold"
-                    size={full ? 22 : smallCaptions ? 16 : 19}
-                    tint={color.text}
-                  >
-                    {reading}
-                  </T>
-                )}
-                {translations && !p.failed && (
-                  <T style={captionStyle} weight="semi" size={full ? 18 : smallCaptions ? 13 : 15}>
-                    {line.translations?.en ?? line.meaning}
-                  </T>
-                )}
-              </LinearGradient>
-            </View>
-            <Controls player={p} full={full} expand={expand} speed={() => openSheet("speed")} />
-            {tab === "Practice" && p.stop === "practice" && <PracticeLine player={p} />}
+              </View>
+              <View style={{ paddingHorizontal: space.sm, paddingVertical: space.xs, minHeight: captionHeight }}>
+                {p.failed ? <View style={{ gap: space.micro }}>
+                  <T accessibilityRole="alert" variant="card">Video unavailable</T>
+                  <T variant="secondary" tint={color.muted}>Check your connection and try again. Your place is saved.</T>
+                  <Button text="Retry video" onPress={p.retry} secondary />
+                </View> : <>
+                  <T variant="native">{line.text}</T>
+                  {reading && <T variant="reading" tint={color.muted}>{reading}</T>}
+                  {translations && <T variant="secondary">{line.translations?.en ?? line.meaning}</T>}
+                  {p.loading && !p.slowLoading && <T accessibilityLiveRegion="polite" variant="meta" tint={color.muted}>
+                    {p.hasFrame ? "Buffering video…" : "Loading video…"}
+                  </T>}
+                </>}
+              </View>
+            </ScrollView>
+            {p.slowLoading && !p.failed && <View style={{ backgroundColor: color.panel, paddingHorizontal: space.sm, paddingBottom: space.xs }}>
+              <Button text="Video is taking longer · Retry" onPress={p.retry} secondary />
+            </View>}
+            <Controls player={p} full={full} expand={expand} width={mediaWidth} speed={() => openSheet("speed")} />
           </View>
           <View
             style={{
               display: full && !deciding && p.stop !== "complete" ? "none" : "flex",
               flex: full ? undefined : 1,
-              maxHeight: full ? height * 0.47 : undefined,
+              maxHeight: full ? height * 0.47 : undefined, minWidth: 0,
               minHeight: 0,
             }}
           >
             {deciding && <Decision player={p} />}
+            {!full && !deciding && tab === "Practice" && <View style={{ maxHeight: "44%" }}>
+              <ScrollView contentContainerStyle={{ paddingHorizontal: space.sm, paddingVertical: space.micro }}>
+                <T variant="label" tint={color.muted}>Choose your character</T>
+                <View style={[row, { flexWrap: "wrap", gap: space.micro }]}>{reel.cast.map(actor => (
+                  <Hit key={actor.id} label={`Practice as ${actor.name}`} active={p.practiceActor === actor.id}
+                    onPress={() => p.practice(actor.id)} style={[row, center, { paddingHorizontal: space.sm, gap: space.micro, borderRadius: radius.control,
+                      backgroundColor: p.practiceActor === actor.id ? color.selected : color.panel }]}>
+                    {p.practiceActor === actor.id && <Check size={icon.small} color={color.accent} />}
+                    <T variant="button">{actor.name}</T>
+                  </Hit>))}</View>
+                {p.stop === "practice" && <PracticeLine player={p} />}
+              </ScrollView>
+            </View>}
             {p.stop === "complete" && (
               <View
                 style={[
                   row,
-                  { paddingHorizontal: 12, gap: 10, justifyContent: "space-between", paddingTop: 8 },
+                  { paddingHorizontal: space.sm, gap: space.xs, flexWrap: "wrap", justifyContent: "space-between", paddingTop: space.xs },
                 ]}
               >
                 <Button secondary text="Replay" icon={RotateCcw} onPress={p.restart} />
@@ -519,31 +516,17 @@ export function ConversationPlayer({ ep }: { ep: Episode }) {
               </View>
             )}
             <View style={{ flex: 1, minHeight: 0, display: full || deciding ? "none" : "flex" }}>
-              {tab === "Vocabulary" ? <LessonWords ep={ep} inspect={openSheet} /> : <Transcript
+              {tab === "Vocabulary" ? <LessonWords ep={ep} inspect={openSheet} footer={nextLink} /> : <Transcript
                 turns={p.turns}
                 cast={reel.cast}
+                showPortraits={p.hasFrame || p.failed}
                 index={p.index}
                 active={p.active}
                 replay={replay}
                 inspect={openSheet}
+                footer={nextLink}
               />}
             </View>
-            {!full && !deciding && nextEpisode && (
-              <Hit
-                label={`Next episode: ${nextEpisode.title}`}
-                onPress={() => {
-                  p.pause();
-                  router.replace({ pathname: "/play", params: { id: nextEpisode.id } });
-                }}
-                style={[row, { gap: 10, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: color.panel }]}
-              >
-                <View style={{ flex: 1 }}>
-                  <T size={11} weight="bold" tint={color.muted}>NEXT EPISODE</T>
-                  <T size={14} weight="bold" numberOfLines={1}>{nextEpisode.title}</T>
-                </View>
-                <ArrowRight size={20} color={color.accent} />
-              </Hit>
-            )}
           </View>
         </View>
       </View>

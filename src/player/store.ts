@@ -39,6 +39,9 @@ export type Player = {
   assistance: Assistance;
   voice: boolean;
   profile: Profile;
+  onboardingComplete?: boolean;
+  offline: string[];
+  offlineAdSlot?: boolean;
   completed: number;
   result?: { run: Run; earned: number; daily: boolean; bonus: number };
   update: (data: Partial<Player>) => void;
@@ -59,6 +62,8 @@ export const usePlayer = create<Player>()(
       assistance: { reading: true, meanings: true, autoPause: false, repeatHard: false, rate: 1 },
       voice: true,
       profile: { interests: [], goal: "", level: "Beginner", explanation: "English" },
+      offline: [],
+      offlineAdSlot: false,
       update: (data) => set(data),
     }),
     { name: "scenavio-player", version: 1, storage: createJSONStorage(() => storage) },

@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { View } from "react-native";
-import { Award } from "lucide-react-native";
+import { Award, CircleCheck } from "lucide-react-native";
+import { icon, space } from "@/ui/theme";
 import { PrivacyOptions } from "@/ads/AdManager";
 import { catalog } from "@/content/catalog";
 import { day, usePlayer } from "@/player/store";
@@ -21,11 +22,11 @@ export default function Profile() {
     { text: "Explorer · Complete a story in four worlds", earned: worlds >= 4 },
   ];
   return (
-    <Page narrow>
-      <View style={[row, { gap: 18 }]}>
-        <Avatar size={76} />
-        <View style={{ gap: 6, flex: 1 }}>
-          <T size={26} weight="heavy">
+    <Page narrow detail={{ title: "Profile", backLabel: "Back from profile", back: "/" }}>
+      <View style={[row, { gap: space.md }]}>
+        <Avatar size={56} />
+        <View style={{ gap: space.xs, flex: 1 }}>
+          <T variant="title">
             Level {Math.floor(xp / 200) + 1}
           </T>
           <T tint={color.muted}>
@@ -34,17 +35,16 @@ export default function Profile() {
           <Meter value={(xp % 200) / 200} />
         </View>
       </View>
-      <View style={panel}>
-        <T>{count} episodes completed</T>
-        <T>{worlds} worlds explored</T>
-        <T>{discovered.length} words discovered</T>
+      <View style={[panel, row, { alignItems: "flex-start", flexWrap: "wrap" }]}>
+        {[[count, "Episodes completed"], [worlds, "Worlds explored"], [discovered.length, "Words discovered"]].map(([value,label]) =>
+          <View key={label} style={{ flexGrow: 1, flexBasis: 80 }}><T variant="section">{value}</T><T variant="meta" tint={color.muted}>{label}</T></View>)}
       </View>
       <Section title="Achievements">
         {achievements.map((a) => (
           <View key={a.text} style={[row, { gap: 12 }]}>
-            <Award color={a.earned ? color.gold : color.muted} />
+            {a.earned ? <CircleCheck size={icon.control} color={color.gold} /> : <Award size={icon.control} color={color.muted} />}
             <T style={{ flex: 1 }} tint={a.earned ? color.white : color.muted}>
-              {a.text}
+              {a.text}{a.earned ? " · Earned" : ""}
             </T>
           </View>
         ))}

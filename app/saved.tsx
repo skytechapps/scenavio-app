@@ -1,28 +1,50 @@
 import { router } from "expo-router";
+import { View } from "react-native";
+import { useState } from "react";
 import { Bookmark } from "lucide-react-native";
 import { catalog } from "@/content/catalog";
 import { usePlayer } from "@/player/store";
-import { EpisodeGrid } from "@/ui/DiscoveryCards";
-import { Button, color, T } from "@/ui/kit";
-import { Page } from "@/ui/Shell";
+import { EpisodeCard, EpisodeRow, useEpisodeGrid } from "@/ui/DiscoveryCards";
+import { T, Chip, row } from "@/ui/kit";
+import { EmptyState, ListPage } from "@/ui/Shell";
+import { space } from "@/ui/theme";
 
 export default function Saved() {
+  const [filter, setFilter] = useState<"All" | "Saved" | "Downloaded">("All");
   const saved = usePlayer((p) => p.saved);
-  const available = catalog.filter((episode) => saved.includes(episode.id));
+  const offline = usePlayer((p) => p.offline);
+  const available = catalog.filter((episode) => {
+    if (filter === "Saved") return saved.includes(episode.id);
+    if (filter === "Downloaded") return offline.includes(episode.id);
+    return saved.includes(episode.id) || offline.includes(episode.id);
+  });
+  const { columns, cardWidth } = useEpisodeGrid(available.length);
   return (
-    <Page>
-      <T size={34} weight="heavy">
-        Saved episodes
-      </T>
-      {available.length ? (
-        <EpisodeGrid items={available} />
-      ) : (
-        <>
-          <Bookmark size={56} color={color.accent} />
-          <T size={18}>Tap the bookmark on any episode to keep it here.</T>
-          <Button text="Explore worlds" onPress={() => router.navigate("/explore")} />
-        </>
+    <ListPage
+      data={available}
+      columns={columns}
+      itemKey={(ep) => ep.id}
+      renderItem={({ item }) =>
+        columns === 1 ? <EpisodeRow episode={item} /> : <EpisodeCard episode={item} width={cardWidth} />
+      }
+    >
+      <View style={{ gap: space.xs }}>
+        <T variant="title">Saved episodes</T>
+        <View style={[row, { gap: space.xs, flexWrap: "wrap" }]}>
+          {(["All", "Saved", "Downloaded"] as const).map((value) => (
+            <Chip key={value} text={value} selected={filter === value} onPress={() => setFilter(value)} />
+          ))}
+        </View>
+      </View>
+      {!available.length && (
+        <EmptyState
+          icon={Bookmark}
+          title="Keep a story for later"
+          message="Use the bookmark on an episode to find it here."
+          action="Explore worlds"
+          onPress={() => router.navigate("/explore")}
+        />
       )}
-    </Page>
+    </ListPage>
   );
 }

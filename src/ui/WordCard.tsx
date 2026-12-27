@@ -3,9 +3,10 @@ import { View } from "react-native";
 import { Bookmark, Volume2 } from "lucide-react-native";
 import { toggle, usePlayer } from "@/player/store";
 import type { Word } from "@/story/schema";
-import { useVoice } from "@/media/Player";
+import { useVoice, VoiceFeedback } from "@/media/Player";
 import { languages } from "@/content/catalog";
 import { Button, color, panel, Round, row, T } from "./kit";
+import { space } from "./theme";
 
 export function WordCard({ word, practice = false }: { word: Word; practice?: boolean }) {
   const { words, update } = usePlayer();
@@ -15,19 +16,20 @@ export function WordCard({ word, practice = false }: { word: Word; practice?: bo
   const selected = words.includes(word.id);
   return (
     <View style={panel}>
-      <View style={[row, { gap: 8 }]}>
-        <View style={{ flex: 1, gap: 5 }}>
-          <T tint={color.accent} weight="bold" size={13}>
+      <View style={[row, { gap: space.micro }]}>
+        <View style={{ flex: 1, gap: space.micro }}>
+          <T tint={color.accent} variant="label">
             {languages[word.language]} · {word.category}
           </T>
-          <T size={23} weight="bold">
+          <T variant="native">
             {word.text}
           </T>
-          {word.reading && <T tint={color.muted}>{word.reading}</T>}
+          {word.reading && <T variant="reading" tint={color.muted}>{word.reading}</T>}
         </View>
-        {!audio.failed && (
+        {audio.available && (
           <Round
             icon={Volume2}
+            selected={audio.playing}
             onPress={() => {
               example.pause();
               audio.replay();
@@ -42,15 +44,18 @@ export function WordCard({ word, practice = false }: { word: Word; practice?: bo
           onPress={() => update({ words: toggle(words, word.id) })}
         />
       </View>
+      <VoiceFeedback voice={audio} />
       {revealed ? (
         <>
-          <T weight="bold" size={17}>
+          <T variant="card">
             {word.meaning}
           </T>
-          <T tint={color.secondary}>{word.example.text}</T>
-          {word.example.reading && <T tint={color.muted}>{word.example.reading}</T>}
-          {word.example.text !== word.example.meaning && <T>{word.example.meaning}</T>}
-          {!example.failed && (
+          <View style={{ borderTopWidth: 1, borderColor: color.line, paddingTop: space.xs, gap: space.micro }}>
+            <T>{word.example.text}</T>
+            {word.example.reading && <T variant="reading" tint={color.muted}>{word.example.reading}</T>}
+            {word.example.text !== word.example.meaning && <T variant="secondary">{word.example.meaning}</T>}
+          </View>
+          {example.available && (
             <Button
               text="Practice sentence"
               secondary
@@ -61,6 +66,7 @@ export function WordCard({ word, practice = false }: { word: Word; practice?: bo
               }}
             />
           )}
+          <VoiceFeedback voice={example} />
         </>
       ) : (
         <Button text="Reveal meaning" onPress={() => reveal(true)} />

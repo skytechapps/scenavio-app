@@ -9,7 +9,8 @@ import { current } from "@/story/engine";
 import { nextInSeries } from "@/story/sequence";
 import { usePlayer } from "@/player/store";
 import { Button, color, panel, row, T } from "@/ui/kit";
-import { Page, Section } from "@/ui/Shell";
+import { ListPage } from "@/ui/Shell";
+import { icon, space } from "@/ui/theme";
 import { WordCard } from "@/ui/WordCard";
 
 export default function Results() {
@@ -35,18 +36,19 @@ export default function Results() {
     else await Share.share({ message });
   }
   return (
-    <Page narrow>
-      <View style={{ gap: 14 }}>
-        <View style={[row, { gap: 9 }]}>
-          <Trophy color={color.gold} />
-          <T weight="bold" tint={color.gold}>
-            EPISODE COMPLETE
+    <ListPage narrow detail={{ title: "Lesson results", back: "/", backLabel: "Leave results" }}
+      data={run.words.filter(id => glossary.has(id))} itemKey={id => id} renderItem={({ item }) => <WordCard word={glossary.get(item)!} />}>
+      <View style={{ gap: space.xs }}>
+        <View style={[row, { gap: space.xs }]}>
+          <Trophy size={icon.control} color={color.gold} />
+          <T variant="label" tint={color.gold}>
+            Episode complete
           </T>
         </View>
-        <T size={33} weight="heavy">
+        <T variant="title">
           {ending.title}
         </T>
-        <T size={17} style={{ lineHeight: 26 }}>
+        <T>
           {ending.outcome}
         </T>
       </View>
@@ -78,11 +80,7 @@ export default function Results() {
         />
       </View>
       <Bonus />
-      <Section title="Words discovered">
-        {run.words.map((id) => (
-          <WordCard key={id} word={glossary.get(id)!} />
-        ))}
-      </Section>
-    </Page>
+      {run.words.length > 0 && <T variant="section">Words discovered</T>}
+    </ListPage>
   );
 }

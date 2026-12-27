@@ -1,5 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
+  Animated,
   Pressable,
   StyleSheet,
   Text,
@@ -11,40 +12,60 @@ import {
   Platform,
 } from "react-native";
 import { Image } from "expo-image";
+import { ImageOff, Check } from "lucide-react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useMotionPreference } from "./Motion";
+import { remotePilotAsset } from "@/media/remoteAssets";
 import type { LucideIcon } from "lucide-react-native";
 import { images } from "@/content/images";
-import { color } from "./theme";
+import { color, fonts, icon, layout, motion, radius, size as metrics, space, surface, type } from "./theme";
 export { color } from "./theme";
 export const row: ViewStyle = { flexDirection: "row", alignItems: "center" };
 export const panel: ViewStyle = {
-  backgroundColor: color.panel,
-  borderRadius: 18,
-  borderWidth: 1,
-  borderColor: color.line,
-  padding: 20,
-  gap: 14,
+  ...surface, padding: space.md, gap: space.sm,
 };
 export const center: ViewStyle = { alignItems: "center", justifyContent: "center" };
 export const fill = StyleSheet.absoluteFill;
 export function useLayout() {
-  const { width, height } = useWindowDimensions();
-  const phone = width < 700;
-  const compact = width < 950;
-  const pad = phone ? 16 : Math.min(72, width * 0.05);
-  return { width, height, phone, compact, pad, gap: phone ? 13 : 20, inner: Math.min(width - pad * 2, 1320) };
+  const window = useWindowDimensions();
+  const safe = useSafeAreaInsets();
+  const width = window.width - safe.left - safe.right;
+  const height = window.height - safe.top - safe.bottom;
+  const phone = width < layout.phone;
+  const compact = width / Math.max(1, window.fontScale) < layout.desktop;
+  const pad = phone ? space.md : compact ? space.section : space.major;
+  return { width, height, phone, compact, pad, gap: space.sm, fontScale: window.fontScale,
+    inner: Math.max(0, Math.min(width - pad * 2, layout.content)) };
 }
-const fonts = { regular: "Jakarta", medium: "Medium", semi: "Semi", bold: "Bold", heavy: "Heavy" };
-type CopyProps = TextProps & { size?: number; weight?: keyof typeof fonts; tint?: string };
-export function T({ size = 15, weight = "medium", tint = color.text, style, ...props }: CopyProps) {
+type CopyProps = TextProps & { variant?: keyof typeof type; size?: number; weight?: keyof typeof fonts; tint?: string };
+export function Bone({ width, height, radius: r = radius.small, style }: { width?: number | `${number}%`; height: number; radius?: number; style?: StyleProp<ViewStyle> }) {
+  const reduced = useMotionPreference();
+  const opacity = useRef(new Animated.Value(0.45)).current;
+  useEffect(() => {
+    if (reduced) return;
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(opacity, { toValue: 0.9, duration: 700, useNativeDriver: true }),
+      Animated.timing(opacity, { toValue: 0.45, duration: 700, useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [opacity, reduced]);
+  return <Animated.View style={[{ width: width ?? "100%", height, borderRadius: r, backgroundColor: color.elevated, opacity: reduced ? 0.65 : opacity }, style]} />;
+}
+
+export function T({ variant = "body", size = type[variant].size, weight = type[variant].weight, tint = color.text, style, ...props }: CopyProps) {
+  const family = fonts[weight];
   return (
     <Text
+      accessibilityRole={variant === "title" || variant === "section" ? "header" : undefined}
       {...props}
       style={[
         {
           color: tint,
           fontSize: size,
-          fontFamily: fonts[weight],
-          letterSpacing: size >= 20 ? -size * 0.035 : 0,
+          fontFamily: Platform.OS === "web" ? `"${family}", system-ui, sans-serif` : family,
+          lineHeight: size === type[variant].size ? type[variant].line : Math.ceil(size * 1.45),
+          letterSpacing: variant === "title" || variant === "section" ? -0.4 : 0,
         },
         style,
       ]}
@@ -52,14 +73,31 @@ export function T({ size = 15, weight = "medium", tint = color.text, style, ...p
   );
 }
 export function Art({ name, position = "center" }: { name: string; position?: string }) {
+  const remote = React.useMemo(() => remotePilotAsset("art", name), [name]);
+  const [failed, fail] = useState<{ remote?: string; local?: string }>({});
+  const [loaded, setLoaded] = useState(false);
+  const useRemote = !!remote && remote !== failed.remote;
+  useEffect(() => { setLoaded(false); }, [name, useRemote]);
+  if (!useRemote && (!images[name] || failed.local === name)) return (
+    <View accessible accessibilityLabel="Artwork unavailable" style={[fill, center, { backgroundColor: color.elevated }]}>
+      <ImageOff size={icon.control} color={color.muted} />
+    </View>
+  );
   return (
-    <Image
-      source={images[name]}
-      style={fill}
-      contentFit="cover"
-      contentPosition={position as "center"}
-      cachePolicy="memory-disk"
-    />
+    <View style={fill}>
+      {!loaded && <Bone width="100%" height={200} radius={0} style={fill} />}
+      <Image
+        accessible={false}
+        source={useRemote ? { uri: remote } : images[name]}
+        onLoadEnd={() => setLoaded(true)}
+        onError={() => { setLoaded(true); fail(previous => useRemote ? { ...previous, remote } : { ...previous, local: name }); }}
+        recyclingKey={name}
+        style={fill}
+        contentFit="cover"
+        contentPosition={position as "center"}
+        cachePolicy="memory-disk"
+      />
+    </View>
   );
 }
 type HitProps = {
@@ -70,26 +108,32 @@ type HitProps = {
   style?: StyleProp<ViewStyle>;
   active?: boolean;
   primary?: boolean;
+  expanded?: boolean;
+  switchValue?: boolean;
 };
-export function Hit({ children, onPress, label, style, disabled, active, primary }: HitProps) {
+export function Hit({ children, onPress, label, style, disabled, active, primary, expanded, switchValue }: HitProps) {
   const [hover, set] = useState(false);
   const [focused, focus] = useState(false);
+  const reduced = useMotionPreference();
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityRole={switchValue === undefined ? "button" : "switch"}
       accessibilityLabel={label}
       disabled={disabled}
-      accessibilityState={{ selected: active, disabled }}
+      accessibilityState={{ selected: active, disabled, expanded, checked: switchValue }}
+      {...(Platform.OS === "web" && switchValue !== undefined ? { "aria-checked": switchValue } : {})}
       onHoverIn={() => set(true)}
       onHoverOut={() => set(false)}
       onFocus={() => focus(true)}
       onBlur={() => focus(false)}
       onPress={onPress}
+      {...(Platform.OS === "web" ? { onKeyDown: (e: any) => { if (e.key === " " || e.key === "Spacebar") { e.preventDefault(); onPress(); } } } : {})}
       style={({ pressed }) => [
+        { minWidth: metrics.target, minHeight: metrics.target, maxWidth: "100%" },
         style,
         {
           opacity: disabled ? 0.5 : primary ? 1 : pressed ? 0.72 : hover ? 0.88 : 1,
-          transform: [{ scale: pressed ? 0.98 : 1 }],
+          ...(Platform.OS === "web" && !reduced ? { transitionDuration: `${motion.press}ms`, transitionProperty: "opacity, background-color" } : {}),
           ...(primary ? { backgroundColor: pressed ? color.primaryPressed : hover ? color.primaryHover : color.primary } : {}),
           ...(focused && Platform.OS === "web" ? { outlineStyle: "solid", outlineWidth: 2, outlineColor: color.focus, outlineOffset: 2 } : {}),
         },
@@ -104,7 +148,7 @@ export function Round({
   label,
   onPress,
   selected,
-  size = 44,
+  size = metrics.target,
   style,
 }: {
   icon: LucideIcon;
@@ -122,12 +166,8 @@ export function Round({
       style={[
         center,
         {
-          width: size,
-          height: size,
-          borderRadius: size,
-          borderWidth: 1,
-          borderColor: color.outlineOverlay,
-          backgroundColor: color.scrim,
+          width: Math.max(size, metrics.target), height: Math.max(size, metrics.target),
+          borderRadius: radius.control, backgroundColor: selected ? color.selected : color.elevated,
         },
         style,
       ]}
@@ -135,7 +175,7 @@ export function Round({
       <Icon
         color={selected ? color.accent : color.text}
         fill={selected ? color.accent : color.transparent}
-        size={size >= 50 ? 23 : 21}
+        size={icon.control}
       />
     </Hit>
   );
@@ -157,31 +197,27 @@ export function Button({
   full?: boolean;
   play?: boolean;
 }) {
-  const { width } = useWindowDimensions();
   return (
     <Hit
       disabled={disabled}
       primary={!secondary}
       onPress={onPress}
       label={text}
-      style={{ alignSelf: full ? "stretch" : "flex-start", borderRadius: 15 }}
+      style={{ alignSelf: full ? "stretch" : "flex-start", borderRadius: radius.control }}
     >
       <View
         style={[
           row,
           center,
           {
-            paddingHorizontal: width < 365 ? 14 : play ? 27 : 20,
-            minHeight: play ? 55 : 49,
-            gap: 10,
-            paddingVertical: 10,
-            borderRadius: 15,
+            paddingHorizontal: space.md, minHeight: metrics.target, gap: space.xs,
+            paddingVertical: space.xs, borderRadius: radius.control,
             backgroundColor: secondary ? color.elevated : color.transparent,
           },
         ]}
       >
-        {Icon && <Icon size={play ? 21 : 19} color={secondary ? color.text : color.onPrimary} fill={play ? (secondary ? color.text : color.onPrimary) : color.transparent} />}
-        <T size={play ? 17 : 15} weight="bold" tint={secondary ? color.text : color.onPrimary}>
+        {Icon && <Icon size={icon.control} color={secondary ? color.text : color.onPrimary} fill={play ? (secondary ? color.text : color.onPrimary) : color.transparent} />}
+        <T variant="button" style={{ flexShrink: 1, textAlign: "center" }} tint={secondary ? color.text : color.onPrimary}>
           {text}
         </T>
       </View>
@@ -192,28 +228,22 @@ export function Chip({ text, selected, onPress }: { text: string; selected: bool
   return (
     <Hit
       active={selected}
+      label={text}
       onPress={onPress}
-      style={[
-        center,
-        {
-          paddingHorizontal: 17,
-          minHeight: 48,
-          borderRadius: 24,
-          borderColor: selected ? color.accent : color.line,
-          borderWidth: 1,
-          backgroundColor: selected ? color.selected : color.panel,
-        },
-      ]}
+      style={[center, { borderRadius: radius.control }]}
     >
-      <T size={14} weight="semi" tint={selected ? color.accent : color.text}>
-        {text}
-      </T>
+      <View style={[row, center, { maxWidth: "100%", minHeight: 36, gap: space.micro,
+        paddingHorizontal: space.sm, paddingVertical: space.micro, borderRadius: radius.control,
+        backgroundColor: selected ? color.selected : color.elevated }]}>
+        {selected && <Check size={icon.small} color={color.accent} />}
+        <T variant="button" style={{ flexShrink: 1 }} tint={selected ? color.accent : color.text}>{text}</T>
+      </View>
     </Hit>
   );
 }
 export function Meter({ value }: { value: number }) {
   return (
-    <View style={{ height: 6, backgroundColor: color.track, borderRadius: 4, overflow: "hidden" }}>
+    <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(value * 100) }} style={{ height: 4, backgroundColor: color.track, borderRadius: 4, overflow: "hidden" }}>
       <View
         style={{ height: "100%", width: `${Math.min(value * 100, 100)}%`, backgroundColor: color.accent }}
       />

@@ -2,7 +2,8 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { BookOpen } from "lucide-react-native";
-import { Page } from "@/ui/Shell";
+import { EmptyState, ListPage } from "@/ui/Shell";
+import { space } from "@/ui/theme";
 import { Button, Chip, color, row, T } from "@/ui/kit";
 import { WordCard } from "@/ui/WordCard";
 import { glossary } from "@/content/pack";
@@ -18,10 +19,8 @@ export default function Vocabulary() {
   );
   const current = practice !== null ? items[practice] : undefined;
   return (
-    <Page narrow>
-      <T size={34} weight="heavy">
-        Vocabulary
-      </T>
+    <ListPage narrow data={current ? [] : items} itemKey={word => word.id} renderItem={({ item }) => <WordCard word={item} />}>
+      <T variant="title">Vocabulary</T>
       <View style={[row, { flexWrap: "wrap", gap: 8 }]}>
         {["Saved", "All", ...new Set(all.map((w) => w.category))].map((f) => (
           <Chip
@@ -41,7 +40,7 @@ export default function Vocabulary() {
             Word {practice + 1} of {items.length}
           </T>
           <WordCard word={current} key={current.id} practice />
-          <View style={[row, { gap: 10 }]}>
+          <View style={[row, { gap: space.xs, flexWrap: "wrap" }]}>
             <Button
               text={practice === items.length - 1 ? "Finish" : "Next word"}
               onPress={() => review(practice === items.length - 1 ? null : practice + 1)}
@@ -56,17 +55,13 @@ export default function Vocabulary() {
             icon={BookOpen}
             onPress={() => review(0)}
           />
-          {items.map((word) => (
-            <WordCard key={word.id} word={word} />
-          ))}
         </>
       ) : (
-        <>
-          <BookOpen color={color.accent} size={54} />
-          <T size={18}>Save a word during an episode to practice it here.</T>
-          <Button text="Explore worlds" onPress={() => router.navigate("/explore")} />
-        </>
+        <EmptyState icon={BookOpen} title={filter === "Saved" ? "Your word collection starts here" : "No words here yet"}
+          message="Tap a word in a transcript to hear it, then save it for practice."
+          action={all.length ? "See all words" : "Explore worlds"}
+          onPress={() => all.length ? setFilter("All") : router.navigate("/explore")} />
       )}
-    </Page>
+    </ListPage>
   );
 }

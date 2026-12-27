@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import {
   ArrowRight,
@@ -17,15 +16,44 @@ import {
   X,
 } from "lucide-react-native";
 import { episodeById, glossary, pack } from "@/content/pack";
+import { installed } from "@/content/installed";
+import breakfast from "@/content/breakfast.json";
+import { loadMatchingManifest, remoteManifestUrl } from "@/media/remoteManifest";
+import type { StudioBundle } from "@/content/installed";
 import { usePlayer, toggle } from "@/player/store";
 import { choose, enter, finish } from "@/player/progress";
 import { choicesFor, current, start } from "@/story/engine";
 import type { Episode, Run } from "@/story/schema";
-import { preload, Stage, useVoice } from "@/media/Player";
+import { preload, Stage, useVoice, VoiceFeedback } from "@/media/Player";
 import { Clip } from "@/media/playback";
 import { clips } from "@/media/clips";
-import { ConversationPlayer } from "@/ui/ConversationPlayer";
-import { Art, Button, center, color, fill, Hit, Round, row, T, useLayout } from "@/ui/kit";
+import { ConversationPlayer, PlayerLoading } from "@/ui/ConversationPlayer";
+import { Art, Button, center, color, Hit, Round, row, T, useLayout } from "@/ui/kit";
+import { motion, radius, space } from "@/ui/theme";
+
+function localBundle(ep: Episode): StudioBundle | undefined {
+  return installed.find((item) => item.episode.id === ep.id)
+    ?? (breakfast.episode.id === ep.id ? (breakfast as unknown as StudioBundle) : undefined);
+}
+
+function RemoteConversation({ ep }: { ep: Episode }) {
+  const manifestUrl = remoteManifestUrl(ep.id);
+  const [resolved, setResolved] = useState<Episode | null>(manifestUrl ? null : ep);
+  useEffect(() => {
+    let active = true;
+    const bundle = localBundle(ep);
+    if (!manifestUrl || !bundle) {
+      setResolved(ep);
+      return () => { active = false; };
+    }
+    void loadMatchingManifest(manifestUrl, bundle)
+      .then((result) => { if (active) setResolved(result?.episode ?? ep); })
+      .catch(() => { if (active) setResolved(ep); });
+    return () => { active = false; };
+  }, [ep, manifestUrl]);
+  if (!resolved) return <PlayerLoading ep={ep} />;
+  return <ConversationPlayer key={resolved.id} ep={resolved} />;
+}
 
 function Conversation({ ep, run }: { ep: Episode; run: Run }) {
   const { width, height, compact } = useLayout();
@@ -44,7 +72,7 @@ function Conversation({ ep, run }: { ep: Episode; run: Run }) {
     <View
       style={{
         flexDirection: compact ? "column" : "row",
-        gap: compact ? 0 : 26,
+        gap: compact ? 0 : space.section,
         alignItems: compact ? "stretch" : "flex-start",
       }}
     >
@@ -59,30 +87,19 @@ function Conversation({ ep, run }: { ep: Episode; run: Run }) {
         }}
       >
         <Stage character={ep.character} reaction={reaction} playing={speech.playing} slow={speech.slow} />
-        <LinearGradient
-          pointerEvents="none"
-          style={fill}
-          colors={[color.transparent, color.transparent, color.overlay]}
-          locations={[0, 0.7, 1]}
-        />
-        <View style={[row, { position: "absolute", bottom: 17, left: 21, gap: 9 }]}>
-          <View style={{ width: 4, height: 22, borderRadius: 4, backgroundColor: color.accent }} />
-          <T weight="bold" size={21}>
-            {ep.character.name}
-          </T>
-        </View>
       </View>
       <Animated.View
-        entering={FadeInDown.duration(210)}
-        style={{ flex: compact ? undefined : 1, gap: 14, padding: compact ? 18 : 4 }}
+        entering={FadeInDown.duration(motion.small)}
+        style={{ flex: compact ? undefined : 1, gap: space.sm, padding: compact ? space.md : space.micro }}
       >
+        <T variant="label" tint={color.accent}>{ep.character.name}</T>
         <T size={small ? 20 : 24} weight="bold" style={{ lineHeight: small ? 29 : 34 }}>
           {line.text}
         </T>
         {line.reading && <T tint={color.muted}>{line.reading}</T>}
         {line.meaning !== line.text && translations && <T size={16}>{line.meaning}</T>}
         <View style={[row, { gap: 10, flexWrap: "wrap" }]}>
-          {!speech.failed ? (
+          {speech.available ? (
             <>
               <Round label="Replay dialogue" icon={RotateCcw} onPress={() => speech.replay()} />
               <Hit
@@ -129,6 +146,7 @@ function Conversation({ ep, run }: { ep: Episode; run: Run }) {
             </Hit>
           )}
         </View>
+        <VoiceFeedback voice={speech} />
         {details &&
           tips.map((word) => (
             <View
@@ -222,30 +240,37 @@ export default function Play() {
     scroll.current?.scrollTo({ y: 0, animated: false });
   }, [runs[id]]);
   if (!ep) return <Redirect href="/explore" />;
-  if (ep.conversation) return <ConversationPlayer key={ep.id} ep={ep}/>;
+  if (ep.conversation) {
+    // Installed packs already pin the metadata and reel to the same version.
+    // The separately configured pilot still uses its manifest check.
+    return process.env.EXPO_PUBLIC_REEL_PILOT_EPISODE === ep.id && process.env.EXPO_PUBLIC_MANIFEST_PILOT_URL
+      ? <RemoteConversation key={ep.id} ep={ep} />
+      : <ConversationPlayer key={ep.id} ep={ep} />;
+  }
   if (opening && intro && clip)
     return (
-      <Hit label="Skip intro" onPress={() => setOpening(false)} style={{ flex: 1 }}>
-        <Art name={ep.image} position="right" />
-        <Clip source={clips[clip.id]} slow={false} loop={clip.loop} />
-        <LinearGradient style={fill} colors={[color.overlayFaint, color.overlayLight, color.overlay]} />
-        <SafeAreaView style={{ flex: 1, alignItems: "center", justifyContent: "flex-end" }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }}>
+      <Hit label="Skip intro" onPress={() => setOpening(false)} style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+        <View style={{ width: Math.min(inner, 600), aspectRatio: 16 / 9, borderRadius: radius.card, overflow: "hidden" }}>
+          <Art name={ep.image} position={ep.imagePosition} />
+          <Clip source={clips[clip.id]} slow={false} loop={clip.loop} />
+        </View>
           <Animated.View
-            entering={FadeInDown.duration(440)}
-            style={{ width: Math.min(inner, 680), gap: 12, paddingBottom: 60 }}
+            entering={FadeInDown.duration(motion.small)}
+            style={{ width: Math.min(inner, 600), gap: space.xs, paddingTop: space.md }}
           >
             <T size={15} weight="heavy" tint={color.accent}>
               {ep.location.toUpperCase()}
             </T>
-            <T size={compact ? 28 : 40} weight="heavy">
+            <T variant="title">
               {intro.caption}
             </T>
             <T size={14} tint={color.secondary}>
               Tap to skip
             </T>
           </Animated.View>
-        </SafeAreaView>
       </Hit>
+      </SafeAreaView>
     );
   const run = runs[id] || start(ep);
   return (

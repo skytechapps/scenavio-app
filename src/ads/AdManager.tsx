@@ -11,3 +11,7 @@ export function PrivacyOptions() {
 export function betweenEpisodes(next: () => void) {
   next();
 }
+
+export async function watchOfflineAdSlot(): Promise<boolean> {
+  return false;
+}

@@ -1,19 +1,22 @@
 import React, { useState } from "react";
 import { TextInput, View } from "react-native";
-import { Search } from "lucide-react-native";
+import { Search, X } from "lucide-react-native";
 import { Sponsored } from "@/ads/AdManager";
 import { catalog, languages, series, worlds } from "@/content/catalog";
 import { episodeLanguage } from "@/story/journey";
 import { usePlayer } from "@/player/store";
-import { DiscoveryWorlds, EpisodeGrid, SeriesCard } from "@/ui/DiscoveryCards";
-import { Page, Section } from "@/ui/Shell";
-import { Chip, color, row, T } from "@/ui/kit";
+import { DiscoveryWorlds, EpisodeCard, EpisodeRow, SeriesCard, useEpisodeGrid } from "@/ui/DiscoveryCards";
+import { EmptyState, ListPage, Section } from "@/ui/Shell";
+import { center, Chip, color, Hit, row, T, useLayout } from "@/ui/kit";
+import { fonts, icon, size, space, surface, type } from "@/ui/theme";
 
 export default function Explore() {
   const [query, setQuery] = useState("");
   const [language, setLanguage] = useState("All");
   const [level, setLevel] = useState("All");
   const [category, setCategory] = useState("All");
+  const [focus, setFocus] = useState(false);
+  const { compact } = useLayout();
   const { selectedWorld } = usePlayer();
   const published = worlds.filter((world) => catalog.some((episode) => episode.world === world.id));
   const visibleWorlds = worlds.filter((world) => world.publicationStatus !== "draft" &&
@@ -38,17 +41,23 @@ export default function Explore() {
       && (category === "All" || ep.series === category || world.tags.includes(category) ||
         ep.categories?.includes(category) || ep.tags?.includes(category));
   });
+  const { columns, cardWidth } = useEpisodeGrid(matching.length);
+  const groups = [
+    { label: "Language", items: ["All", ...availableLanguages], value: language, select: setLanguage },
+    { label: "Difficulty", items: ["All", ...levels], value: level, select: setLevel },
+    { label: "Series & categories", items: ["All", ...categories], value: category, select: setCategory },
+  ];
   return (
-    <Page>
-      <View style={{ gap: 6 }}>
-        <T size={26} weight="heavy">Explore</T>
-        <T size={14} tint={color.muted}>Find your next story and discover a new world.</T>
-      </View>
-      <View style={[row, { gap: 10, minHeight: 48, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: color.line, backgroundColor: color.panel }]}>
-        <Search size={19} color={color.muted} />
+    <ListPage data={matching} columns={columns} itemKey={ep => ep.id} footer={<Sponsored />}
+      renderItem={({ item }) => columns === 1 ? <EpisodeRow episode={item} /> : <EpisodeCard episode={item} width={cardWidth} />}>
+      <T variant="title">Explore</T>
+      <View style={[surface, row, { gap: space.xs, paddingHorizontal: space.sm, borderColor: focus ? color.focus : color.line }]}>
+        <Search size={icon.control} color={color.muted} />
         <TextInput accessibilityLabel="Search stories" placeholder="Search stories, worlds or series"
           placeholderTextColor={color.muted} value={query} onChangeText={setQuery}
-          style={{ flex: 1, minHeight: 48, color: color.text, fontSize: 14 }} />
+          onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} returnKeyType="search"
+          style={{ flex: 1, minWidth: 0, minHeight: size.target, color: color.text, fontSize: type.body.size, fontFamily: fonts.regular }} />
+        {!!query && <Hit label="Clear search" style={center} onPress={() => setQuery("")}><X size={icon.small} color={color.muted} /></Hit>}
       </View>
       {visibleWorlds.some((world) => world.type !== "universal") && <Section title="Cultural worlds" compact>
         <DiscoveryWorlds items={visibleWorlds.filter((world) => world.type !== "universal")} active={selectedWorld} horizontal />
@@ -56,32 +65,24 @@ export default function Explore() {
       {visibleWorlds.some((world) => world.type === "universal") && <Section title="Universal worlds" compact>
         <DiscoveryWorlds items={visibleWorlds.filter((world) => world.type === "universal")} active={selectedWorld} horizontal />
       </Section>}
-      {!visibleWorlds.length && <T tint={color.muted}>No worlds match your search.</T>}
-      <View style={{ gap: 12 }}>
-        <T size={20} weight="heavy">Discover stories</T>
-        <T size={12} weight="bold" tint={color.muted}>LANGUAGE</T>
-        <View style={[row, { gap: 8, flexWrap: "wrap" }]}>
-          <Chip text="All" selected={language === "All"} onPress={() => setLanguage("All")} />
-          {availableLanguages.map((item) => <Chip key={item} text={languages[item]} selected={language === item} onPress={() => setLanguage(item)} />)}
+      <Section title="Discover stories">
+        <View style={{ flexDirection: compact ? "column" : "row", gap: space.xs }}>
+          {groups.filter(group => group.items.length > 1).map(group =>
+            <View key={group.label} style={{ flex: compact ? undefined : 1 }}>
+              <T variant="label" tint={color.muted}>{group.label}</T>
+              <View style={[row, { flexWrap: "wrap", columnGap: space.micro }]}>
+                {group.items.map(value => <Chip key={value}
+                  text={group.label === "Language" && value !== "All" ? languages[value as keyof typeof languages] : value.replace(/[-_]/g, " ")}
+                  selected={group.value === value} onPress={() => group.select(value)} />)}
+              </View>
+            </View>)}
         </View>
-        <T size={12} weight="bold" tint={color.muted}>DIFFICULTY</T>
-        <View style={[row, { gap: 8, flexWrap: "wrap" }]}>
-          <Chip text="All" selected={level === "All"} onPress={() => setLevel("All")} />
-          {levels.map((item) => <Chip key={item} text={item} selected={level === item} onPress={() => setLevel(item)} />)}
-        </View>
-        {categories.length > 0 && <>
-          <T size={12} weight="bold" tint={color.muted}>SERIES & CATEGORIES</T>
-          <View style={[row, { gap: 8, flexWrap: "wrap" }]}>
-            <Chip text="All" selected={category === "All"} onPress={() => setCategory("All")} />
-            {categories.map((item) => <Chip key={item} text={item.replace(/[-_]/g, " ")} selected={category === item} onPress={() => setCategory(item)} />)}
-          </View>
-        </>}
-        <T size={13} tint={color.muted}>{matching.length} {matching.length === 1 ? "story" : "stories"}</T>
+        <T accessibilityLiveRegion="polite" variant="meta" tint={color.muted}>{matching.length} {matching.length === 1 ? "story" : "stories"}</T>
         {series.filter((item) => matching.some((ep) => ep.world === item.world && ep.series === item.id)).map((item) =>
           <SeriesCard key={`${item.world}-${item.id}`} series={item} />)}
-        {matching.length ? <EpisodeGrid items={matching} /> : <T tint={color.muted}>No stories match these filters. Try another search or filter.</T>}
-      </View>
-      <Sponsored />
-    </Page>
+        {!matching.length && <EmptyState icon={Search} title="No matching stories" message="Try another title, language or difficulty."
+          action="Reset search and filters" onPress={() => { setQuery(""); setLanguage("All"); setLevel("All"); setCategory("All"); }} />}
+      </Section>
+    </ListPage>
   );
 }

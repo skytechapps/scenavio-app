@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useIsFocused } from "@react-navigation/native";
 import { Asset } from "expo-asset";
 
@@ -12,33 +12,67 @@ export function useTrack(source: number | { uri: string } | null, autoplay: bool
   const focused = useIsFocused();
   const uri = !source ? null : typeof source === "object" ? source.uri : Asset.fromModule(source).uri;
   const ref = useRef<HTMLAudioElement | null>(null);
-  const [failed, fail] = useState(!uri);
+  const attempt = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [failed, fail] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    if (!uri) return;
-    const audio = new Audio(uri);
-    ref.current = audio;
-    audio.onplaying = () => setPlaying(true);
-    audio.onpause = audio.onended = () => setPlaying(false);
-    audio.onerror = () => fail(true);
-    if (focused && autoplay) play(audio, () => fail(true));
-    return () => {
-      audio.onplaying = audio.onpause = audio.onended = audio.onerror = null;
-      audio.pause();
-      setPlaying(false);
-      ref.current = null;
-    };
-  }, [uri, focused, autoplay]);
-  function replay(rate = 1) {
+  const pause = useCallback(() => {
+    attempt.current++;
+    clearTimeout(timer.current);
+    setLoading(false);
+    ref.current?.pause();
+  }, []);
+  const dispose = useCallback(() => {
+    attempt.current++;
+    clearTimeout(timer.current);
     const audio = ref.current;
+    ref.current = null;
     if (!audio) return;
+    audio.onplaying = audio.onpause = audio.onended = audio.onerror = null;
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+  }, []);
+  const replay = useCallback((rate = 1) => {
+    if (!uri || !focused) return;
+    const current = ++attempt.current;
+    const audio = ref.current ?? new Audio(uri);
+    ref.current = audio;
+    clearTimeout(timer.current);
+    fail(false);
     setSlow(rate !== 1);
+    setLoading(audio.paused);
+    const error = () => {
+      if (current !== attempt.current) return;
+      dispose();
+      setLoading(false);
+      setPlaying(false);
+      fail(true);
+    };
+    audio.onplaying = () => {
+      clearTimeout(timer.current);
+      setLoading(false);
+      setPlaying(true);
+    };
+    audio.onpause = audio.onended = () => setPlaying(false);
+    audio.onerror = error;
+    if (audio.paused) timer.current = setTimeout(error, 8000);
     audio.currentTime = 0;
     audio.playbackRate = rate;
-    play(audio, () => fail(true));
-  }
-  return { replay, slow, failed, playing, pause: () => ref.current?.pause() };
+    void audio.play().catch((err: DOMException) => {
+      if (err.name !== "AbortError") error();
+    });
+  }, [uri, focused, dispose]);
+  useEffect(() => {
+    fail(false);
+    setLoading(false);
+    setPlaying(false);
+    if (autoplay) replay();
+    return dispose;
+  }, [autoplay, dispose, replay]);
+  return { replay, slow, failed: !uri || failed, available: !!uri, loading, playing, pause };
 }
 export function Clip({ source, slow, loop = true }: { source: number; slow: boolean; loop?: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);

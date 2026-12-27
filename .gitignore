@@ -75,6 +75,8 @@ google-services.json
 
 # Dependencies, generated builds, caches and local data.
 node_modules/
+__pycache__/
+*.pyc
 .expo/
 .tools/
 android/

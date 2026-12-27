@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator } from "react-native";
-import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
+import { createAudioPlayer } from "expo-audio";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useEvent } from "expo";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -8,32 +8,84 @@ import { useIsFocused } from "@react-navigation/native";
 import { color, fill, T } from "@/ui/kit";
 
 export function useTrack(source: number | { uri: string } | null, autoplay: boolean) {
-  const player = useAudioPlayer(source, { updateInterval: 100 });
-  const status = useAudioPlayerStatus(player);
   const focused = useIsFocused();
+  const asset = typeof source === "object" ? source?.uri : source;
+  const track = useRef<{
+    player: ReturnType<typeof createAudioPlayer>;
+    subscription: { remove(): void };
+  } | null>(null);
+  const attempt = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [slow, setSlow] = useState(false);
-  const [failed, fail] = useState(!source);
-  function replay(rate = 1) {
-    if (!source) return;
+  const [failed, fail] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const pause = useCallback(() => {
+    attempt.current++;
+    clearTimeout(timer.current);
+    setLoading(false);
+    track.current?.player.pause();
+  }, []);
+  const dispose = useCallback(() => {
+    attempt.current++;
+    clearTimeout(timer.current);
+    const previous = track.current;
+    track.current = null;
+    if (!previous) return;
+    previous.subscription.remove();
+    previous.player.pause();
+    previous.player.remove();
+    previous.player.release();
+  }, []);
+  const replay = useCallback((rate = 1) => {
+    if (!asset || !focused) return;
+    const current = ++attempt.current;
+    clearTimeout(timer.current);
+    fail(false);
     setSlow(rate !== 1);
-    player.setPlaybackRate(rate, "high");
-    player
-      .seekTo(0)
-      .then(() => player.play())
-      .catch(() => fail(true));
-  }
+    const error = () => {
+      if (current !== attempt.current) return;
+      dispose();
+      setLoading(false);
+      setPlaying(false);
+      fail(true);
+    };
+    try {
+      // Android prepares a source as soon as the player is created.
+      if (!track.current) {
+        const player = createAudioPlayer(asset, { updateInterval: 100 });
+        const subscription = player.addListener("playbackStatusUpdate", status => {
+          setPlaying(status.playing);
+          if (status.playing) {
+            clearTimeout(timer.current);
+            setLoading(false);
+          }
+        });
+        track.current = { player, subscription };
+      }
+      const { player } = track.current;
+      setLoading(!player.playing);
+      if (!player.playing) timer.current = setTimeout(error, 8000);
+      player.setPlaybackRate(rate, "high");
+      if (player.isLoaded) {
+        void player.seekTo(0).then(() => {
+          if (current === attempt.current) player.play();
+        }).catch(error);
+      } else {
+        player.play();
+      }
+    } catch {
+      error();
+    }
+  }, [asset, focused, dispose]);
   useEffect(() => {
-    if (!source) return;
-    const timeout = setTimeout(() => {
-      if (!player.isLoaded) fail(true);
-    }, 8000);
-    return () => clearTimeout(timeout);
-  }, [player, source]);
-  useEffect(() => {
-    if (!focused || !autoplay) player.pause();
-    else if (source && status.isLoaded) player.play();
-  }, [player, focused, autoplay, status.isLoaded, source]);
-  return { replay, slow, failed, playing: status.playing, pause: () => player.pause() };
+    fail(false);
+    setLoading(false);
+    setPlaying(false);
+    if (autoplay) replay();
+    return dispose;
+  }, [autoplay, dispose, replay]);
+  return { replay, slow, failed: !asset || failed, available: !!asset, loading, playing, pause };
 }
 export function Clip({ source, slow, loop = true }: { source: number; slow: boolean; loop?: boolean }) {
   const player = useVideoPlayer(source, (p) => {

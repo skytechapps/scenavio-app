@@ -1,6 +1,6 @@
 import { useEvent } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { fill } from "@/ui/kit";
 
 // Native calls reject if the player is released while a screen is transitioning.
@@ -15,9 +15,9 @@ function quietly(call: () => unknown) {
   }
 }
 
-// Native builds ship the MP4 as a bundled asset. The embedded audio and picture
-// share one clock even during seeks and playback-rate changes.
-export function useReel(source: number, rate: number, muted: boolean, tick: (ms: number) => void) {
+// Bundled or remote MP4: embedded audio and picture share one playback clock.
+export function useReel(source: number | string, rate: number, muted: boolean, tick: (ms: number) => void) {
+  const [hasFrame, setHasFrame] = useState(false);
   const latest = useRef(tick);
   latest.current = tick;
   const player = useVideoPlayer(source, (p) => {
@@ -56,13 +56,22 @@ export function useReel(source: number, rate: number, muted: boolean, tick: (ms:
       pause() {
         quietly(() => player.pause());
       },
+      retry(ms: number, resume: boolean) {
+        quietly(async () => {
+          await player.replaceAsync(source);
+          player.currentTime = ms / 1000;
+          if (resume) player.play();
+        });
+      },
     }),
-    [player],
+    [player, source],
   );
   return {
     controls,
     playing: isPlaying,
     failed: status === "error",
+    loading: status === "idle" || status === "loading",
+    hasFrame,
     video: (
       <VideoView
         player={player}
@@ -71,6 +80,7 @@ export function useReel(source: number, rate: number, muted: boolean, tick: (ms:
         contentFit="contain"
         surfaceType="textureView"
         style={fill}
+        onFirstFrameRender={() => setHasFrame(true)}
       />
     ),
   };

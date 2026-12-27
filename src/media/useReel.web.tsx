@@ -2,7 +2,7 @@ import { Asset } from "expo-asset";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 export function useReel(
-  source: number,
+  source: number | string,
   rate: number,
   muted: boolean,
   tick: (ms: number, seeked?: boolean) => void,
@@ -12,7 +12,9 @@ export function useReel(
   latest.current = tick;
   const [playing, setPlaying] = useState(false);
   const [failed, fail] = useState(false);
-  const uri = Asset.fromModule(source).uri;
+  const [loading, setLoading] = useState(true);
+  const [hasFrame, setHasFrame] = useState(false);
+  const uri = typeof source === "string" ? source : Asset.fromModule(source).uri;
   useEffect(() => {
     const video = ref.current!;
     video.playbackRate = rate;
@@ -56,6 +58,17 @@ export function useReel(
       pause() {
         ref.current?.pause();
       },
+      retry(ms: number, resume: boolean) {
+        const video = ref.current;
+        if (!video) return;
+        fail(false);
+        setLoading(true);
+        video.load();
+        video.currentTime = ms / 1000;
+        if (resume) void video.play().catch((err: DOMException) => {
+          if (err.name !== "NotAllowedError" && err.name !== "AbortError") fail(true);
+        });
+      },
     }),
     [],
   );
@@ -63,6 +76,8 @@ export function useReel(
     controls,
     playing,
     failed,
+    loading: loading && !failed,
+    hasFrame,
     video: (
       <video
         ref={ref}
@@ -70,7 +85,10 @@ export function useReel(
         playsInline
         muted={muted}
         preload="auto"
-        onPlaying={() => setPlaying(true)}
+        onWaiting={() => setLoading(true)}
+        onLoadedData={() => setHasFrame(true)}
+        onCanPlay={() => setLoading(false)}
+        onPlaying={() => { setLoading(false); setPlaying(true); }}
         onSeeked={(e) => latest.current(e.currentTarget.currentTime * 1000, true)}
         onPause={() => setPlaying(false)}
         onEnded={(e) => latest.current(e.currentTarget.duration * 1000)}

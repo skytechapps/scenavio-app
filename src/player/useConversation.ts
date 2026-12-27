@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useIsFocused } from "@react-navigation/native";
 import { clips } from "@/media/clips";
 import { useReel } from "@/media/useReel";
+import { installedReelSource, reelSource } from "@/media/remoteReel";
+import { pack } from "@/content/pack";
 import { activeSegment, boundary, locate, rememberedEntry, timeline, type Mode, type Turn } from "@/story/timeline";
 import type { Episode } from "@/story/schema";
 import { usePlayer } from "./store";
@@ -36,9 +38,21 @@ export function useConversation(ep: Episode) {
   const reel = ep.conversation!;
   const { turns, index, stop, ms } = snapshot;
   const turn = turns[index];
-  const { controls, video, playing, failed } = useReel(
-    clips[reel.video], assistance.rate, !voice || turn.timing.speaker === practiceActor, tick,
+  const { controls, video, playing, failed, loading, hasFrame } = useReel(
+    reelSource(ep.id, 0, process.env.EXPO_PUBLIC_REEL_PILOT_EPISODE,
+      process.env.EXPO_PUBLIC_REEL_PILOT_URL, __DEV__) ||
+      installedReelSource(ep.id, pack.animations.find((asset) => asset.id === reel.video)?.path,
+        clips[reel.video], process.env.EXPO_PUBLIC_CONTENT_BASE_URL, __DEV__),
+    assistance.rate, !voice || turn.timing.speaker === practiceActor, tick,
   );
+  const [slowLoading, setSlowLoading] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  useEffect(() => {
+    setSlowLoading(false);
+    if (!focused || !loading || failed) return;
+    const timer = setTimeout(() => setSlowLoading(true), 5000);
+    return () => clearTimeout(timer);
+  }, [focused, loading, failed, retryCount]);
   const duration = turns[turns.length - 1].until;
   const position = turn.from + ms - turn.timing.startMs;
 
@@ -195,6 +209,13 @@ export function useConversation(ep: Episode) {
     video,
     playing,
     failed,
+    loading,
+    hasFrame,
+    slowLoading: loading && slowLoading,
+    retry: () => {
+      setRetryCount(count => count + 1);
+      controls.retry(clock.current.ms, !clock.current.stop);
+    },
     mode,
     changeMode,
     practiceActor,

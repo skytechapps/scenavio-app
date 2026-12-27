@@ -6,6 +6,7 @@ import type { NativeAd } from "react-native-google-mobile-ads";
 import { usePlayer } from "@/player/store";
 import { storage } from "@/player/storage";
 import { Button, color, panel, row, T } from "@/ui/kit";
+import { fonts, layout, size, space, type } from "@/ui/theme";
 
 type SDK = typeof import("react-native-google-mobile-ads");
 const sdk: SDK | null =
@@ -122,9 +123,9 @@ export function Sponsored() {
   if (!native || !sdk || status !== "ready") return null;
   const { NativeAdView, NativeMediaView, NativeAsset, NativeAssetType: Type } = sdk;
   return (
-    <NativeAdView nativeAd={native} style={panel}>
-      <T tint={color.muted} size={12}>
-        Ad · Sponsored
+    <NativeAdView nativeAd={native} style={[panel, { width: "100%", maxWidth: layout.sheet, alignSelf: "center" }]}>
+      <T tint={color.muted} variant="label">
+        Advertisement
       </T>
       <View style={[row, { gap: 12 }]}>
         {native.icon && (
@@ -133,18 +134,40 @@ export function Sponsored() {
           </NativeAsset>
         )}
         <NativeAsset assetType={Type.HEADLINE}>
-          <Text style={{ color: color.text, fontSize: 17, flex: 1 }}>{native.headline}</Text>
+          <Text style={{ color: color.text, fontFamily: fonts.semi, fontSize: type.card.size, lineHeight: type.card.line, flex: 1 }}>{native.headline}</Text>
         </NativeAsset>
       </View>
-      <NativeMediaView style={{ height: 180 }} />
-      <NativeAsset assetType={Type.BODY}>
-        <Text style={{ color: color.muted }}>{native.body}</Text>
-      </NativeAsset>
-      <NativeAsset assetType={Type.CALL_TO_ACTION}>
-        <Text style={{ color: color.accent, paddingVertical: 12 }}>{native.callToAction}</Text>
-      </NativeAsset>
+      {!!native.mediaContent && <NativeMediaView style={{ width: "100%", aspectRatio: native.mediaContent.aspectRatio || size.artwork }} />}
+      {!!native.body && <NativeAsset assetType={Type.BODY}>
+        <Text style={{ color: color.muted, fontFamily: fonts.regular, fontSize: type.secondary.size }}>{native.body}</Text>
+      </NativeAsset>}
+      {!!native.callToAction && <NativeAsset assetType={Type.CALL_TO_ACTION}>
+        <Text style={{ color: color.accent, minHeight: size.target, paddingVertical: space.sm, fontFamily: fonts.semi }}>{native.callToAction}</Text>
+      </NativeAsset>}
     </NativeAdView>
   );
+}
+
+export async function watchOfflineAdSlot(): Promise<boolean> {
+  if (!sdk || !units.rewarded || state.getState().status !== "ready") return false;
+  const ad = sdk.RewardedAd.createForAdRequest(units.rewarded);
+  try {
+    await ad.load();
+  } catch {
+    return false;
+  }
+  return await new Promise<boolean>((resolve) => {
+    let settled = false;
+    const finish = (value: boolean) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    ad.addAdEventListener(sdk.RewardedAdEventType.EARNED_REWARD, () => finish(true));
+    ad.addAdEventListener(sdk.AdEventType.ERROR, () => finish(false));
+    ad.addAdEventListener(sdk.AdEventType.CLOSED, () => finish(false));
+    ad.show().catch(() => finish(false));
+  });
 }
 export function Bonus() {
   const { status, reward: ready } = state();

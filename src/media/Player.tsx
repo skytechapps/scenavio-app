@@ -1,17 +1,24 @@
 import { View } from "react-native";
+import { useMemo } from "react";
 import { Asset } from "expo-asset";
 import Animated, { FadeIn } from "react-native-reanimated";
 import type { Character, Episode, Phrase, Reaction } from "@/story/schema";
-import { Art, fill } from "@/ui/kit";
+import { Art, color, fill, T } from "@/ui/kit";
 import { Clip, useTrack } from "./playback";
 import { sounds } from "./sounds";
 import { clips } from "./clips";
+import { remotePilotAsset } from "./remoteAssets";
+import { motion } from "@/ui/theme";
 
 export interface VoiceProvider {
   resolve(phrase: Phrase): number | { uri: string } | null;
 }
 const bundled: VoiceProvider = {
-  resolve: (phrase) => (phrase.audio ? (sounds[phrase.audio] ?? null) : null),
+  resolve: (phrase) => {
+    if (!phrase.audio) return null;
+    const remote = remotePilotAsset("voice", phrase.audio);
+    return remote ? { uri: remote } : (sounds[phrase.audio] ?? null);
+  },
 };
 export function preload(ep: Episode) {
   const sources = [
@@ -23,7 +30,17 @@ export function preload(ep: Episode) {
   });
 }
 export function useVoice(phrase: Phrase, autoplay = false, provider = bundled) {
-  return useTrack(provider.resolve(phrase), autoplay);
+  const source = useMemo(() => provider.resolve(phrase), [provider, phrase]);
+  return useTrack(source, autoplay);
+}
+export function VoiceFeedback({ voice }: { voice: ReturnType<typeof useVoice> }) {
+  if (!voice.available || (!voice.failed && !voice.loading && !voice.playing)) return null;
+  return (
+    <T accessibilityLiveRegion="polite" variant="meta" tint={color.muted}>
+      {voice.failed ? "Audio couldn’t load. Try playing it again."
+        : voice.loading ? "Loading audio…" : "Playing audio…"}
+    </T>
+  );
 }
 export function Stage({
   character,
@@ -40,7 +57,7 @@ export function Stage({
   const key = playing ? (reaction.animation ?? states[reaction.emotion] ?? states.speaking) : states.idle;
   return (
     <View style={fill} pointerEvents="none">
-      <Animated.View style={fill} entering={FadeIn.duration(260)}>
+      <Animated.View style={fill} entering={FadeIn.duration(motion.small)}>
         <Art name={character.portrait} />
       </Animated.View>
       {key && clips[key] && <Clip key={key} source={clips[key]} slow={playing && slow} />}
