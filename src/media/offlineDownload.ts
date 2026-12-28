@@ -62,7 +62,9 @@ export async function initializeOfflineDownloads() {
   for (const id of state.offline) removeOfflineAssets(id);
   const valid = state.offline.filter(id => {
     const ep = episodeById(id);
-    return !!ep && restoreEpisode(ep);
+    // An episode may be temporarily absent while its remote catalog is loading.
+    // Keep its slot and files rather than silently discarding offline state.
+    return !ep || restoreEpisode(ep);
   });
   if (valid.length !== state.offline.length) state.update({ offline: valid });
 }

@@ -4,8 +4,25 @@ The reusable OpenCode workflow for this is in
 `.opencode/skills/remote-release-build/SKILL.md`. Follow that skill before every
 release build.
 
+For the hackathon privacy policy, credits, asset provenance and release
+disclosures, see `docs/release-privacy-and-credits-notes.md`.
+
 The production AAB must **not** contain any bundled lesson media (MP4, WAV, MP3, M4A).  
 Media is streamed from versioned R2 pack URLs at runtime.
+
+The app checks the public live catalog at
+`https://scenavio-studio-upload.skytechapps-ai.workers.dev/catalog/v1.json`
+on launch, foregrounding and periodically. `EXPO_PUBLIC_CATALOG_BASE_URL` can
+override its HTTPS origin at build time. `EXPO_PUBLIC_CONTENT_BASE_URL` remains
+the legacy bundled-pack media origin. New catalog episodes require committed
+v1 conversation manifests and use immutable IDs; this feature must first be
+installed in an app update.
+
+If a locally imported draft has not been published, exclude its ID from a
+remote-only build when preparing the registry, for example:
+`SCENAVIO_EXCLUDE_EPISODES=morning-habits python3 scripts/prepare_remote_release.py`.
+Keep the source draft; after it is reviewed and published it can be discovered
+from the remote catalog.
 
 ## Do not use the local Gradle bundle task
 

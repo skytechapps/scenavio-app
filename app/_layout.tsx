@@ -3,13 +3,14 @@ import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
 import { color } from "@/ui/kit";
-import { View } from "react-native";
+import { AppState, View } from "react-native";
 import { MotionProvider, useMotionPreference } from "@/ui/Motion";
 import { motion } from "@/ui/theme";
 import * as SplashScreen from "expo-splash-screen";
 import { prepareVideoCache } from "@/media/videoCache";
 import { initializeOfflineDownloads } from "@/media/offlineDownload";
 import { usePlayer } from "@/player/store";
+import { refreshRemoteCatalog, restoreRemoteCatalog } from "@/story/liveCatalog";
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -26,11 +27,23 @@ function Routes() {
       : new Promise<void>((resolve) => {
           const unsubscribe = usePlayer.persist.onFinishHydration(() => { unsubscribe(); resolve(); });
         });
-    void Promise.all([prepareVideoCache(), hydrated.then(initializeOfflineDownloads)])
+    void Promise.all([prepareVideoCache(), hydrated.then(async () => {
+      await restoreRemoteCatalog();
+      await initializeOfflineDownloads();
+    })])
       .catch(() => {})
       .finally(() => { if (active) setCacheReady(true); });
     return () => { active = false; };
   }, []);
+  useEffect(() => {
+    if (!cacheReady) return;
+    void refreshRemoteCatalog();
+    const timer = setInterval(() => { void refreshRemoteCatalog(); }, 5 * 60 * 1000);
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void refreshRemoteCatalog();
+    });
+    return () => { clearInterval(timer); subscription.remove(); };
+  }, [cacheReady]);
   const [loaded, error] = useFonts({
     Jakarta: require("@expo-google-fonts/plus-jakarta-sans/400Regular/PlusJakartaSans_400Regular.ttf"),
     Medium: require("@expo-google-fonts/plus-jakarta-sans/500Medium/PlusJakartaSans_500Medium.ttf"),

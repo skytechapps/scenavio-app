@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { Redirect, router } from "expo-router";
 import { Check, ChevronDown } from "lucide-react-native";
 import { catalog, languages, series, worlds } from "@/content/catalog";
@@ -7,14 +7,16 @@ import { episodeById, glossary } from "@/content/pack";
 import { day, usePlayer } from "@/player/store";
 import { journeyEpisodes, journeys, nextLesson } from "@/story/journey";
 import { play } from "@/ui/Cards";
-import { DiscoveryWorlds, EpisodeGrid, FeaturedLesson } from "@/ui/DiscoveryCards";
+import { DiscoveryWorlds, EpisodeCard, EpisodeGrid, FeaturedLesson } from "@/ui/DiscoveryCards";
+import { recentlyPublished, useCatalogRevision } from "@/story/liveCatalog";
 import { DailyProgress } from "@/ui/DailyProgress";
 import { color, Hit, row, T, useLayout } from "@/ui/kit";
 import { icon, space, surface } from "@/ui/theme";
 import { Page, Section } from "@/ui/Shell";
 
 export default function Home() {
-  const { compact } = useLayout();
+  const { compact, inner } = useLayout();
+  useCatalogRevision();
   const [selecting, select] = useState(false);
   const {
     selectedWorld,
@@ -79,6 +81,7 @@ export default function Home() {
   const needsPersonalization = !onboardingComplete;
   const featuredWorlds = worlds.filter((world) => world.publicationStatus !== "draft").slice(0, 2);
   const caption = next ? episodeById(next.episode.id)?.intro?.caption : undefined;
+  const newlyAdded = recentlyPublished().filter((episode) => !current || episode.world === current.world.id);
 
   // Do not interrupt existing learners or discard their progress.
   if (!onboardingComplete && !active && !lastDay && !selectedWorld && !words.length && !Object.keys(runs).length) {
@@ -187,6 +190,17 @@ export default function Home() {
         </View>
       </View>
 
+      {newlyAdded.length > 0 && (
+        <Section title="Recently added">
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: space.sm, paddingBottom: space.xs }}
+            accessibilityLabel="Recently added episodes">
+            {newlyAdded.map((episode) => (
+              <EpisodeCard key={episode.id} episode={episode} width={Math.min(230, Math.max(160, inner * 0.7))} />
+            ))}
+          </ScrollView>
+        </Section>
+      )}
       {upcoming.length > 0 && (
         <Section title="Up next">
           <EpisodeGrid items={upcoming.slice(0, 4)} />

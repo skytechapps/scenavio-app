@@ -16,6 +16,7 @@ import { ImageOff, Check } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMotionPreference } from "./Motion";
 import { remotePilotAsset } from "@/media/remoteAssets";
+import { useCatalogRevision } from "@/story/liveCatalog";
 import type { LucideIcon } from "lucide-react-native";
 import { images } from "@/content/images";
 import { color, fonts, icon, layout, motion, radius, size as metrics, space, surface, type } from "./theme";
@@ -73,7 +74,8 @@ export function T({ variant = "body", size = type[variant].size, weight = type[v
   );
 }
 export function Art({ name, position = "center" }: { name: string; position?: string }) {
-  const remote = React.useMemo(() => remotePilotAsset("art", name), [name]);
+  useCatalogRevision();
+  const remote = remotePilotAsset("art", name);
   const [failed, fail] = useState<{ remote?: string; local?: string }>({});
   const [loaded, setLoaded] = useState(false);
   const useRemote = !!remote && remote !== failed.remote;

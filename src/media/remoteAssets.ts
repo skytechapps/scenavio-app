@@ -2,6 +2,7 @@ import { installed } from "@/content/installed";
 import breakfast from "@/content/breakfast.json";
 import type { StudioBundle } from "@/content/installed";
 import { offlineAssetUri } from "./offlineRegistry";
+import { contentBaseUrl, remoteArt, remoteVoice } from "./remoteSources";
 
 const bundles: StudioBundle[] = [...installed, breakfast as unknown as StudioBundle];
 
@@ -46,6 +47,13 @@ function owner(kind: "art" | "voice", id: string): { episodeId: string; path: st
 
 /** Resolve media declared by an installed episode manifest when remote content is configured. */
 export function remoteAsset(kind: "art" | "voice", id: string): string | undefined {
+  const registered = kind === "art" ? remoteArt(id) : remoteVoice(id);
+  if (registered) {
+    const localPath = kind === "art" ? `art/${id}.jpg` : remoteVoice(id)!.offlinePath;
+    const offline = offlineAssetUri(localPath);
+    if (offline) return offline;
+    return `${contentBaseUrl()}/packs/${registered.episode}/v1/${registered.path}`;
+  }
   if (!process.env.EXPO_PUBLIC_MANIFEST_PILOT_URL &&
       !(process.env.EXPO_PUBLIC_CONTENT_BASE_URL && ["1", "true"].includes(process.env.EXPO_PUBLIC_REMOTE_ASSETS ?? ""))) return;
   const found = owner(kind, id);

@@ -1,4 +1,5 @@
 import { offlineAssetUri } from "./offlineRegistry";
+import { contentBaseUrl, remoteReelPath } from "./remoteSources";
 
 /**
  * Optional one-episode streaming pilot. The remote MP4 must be byte-identical
@@ -35,6 +36,11 @@ export function installedReelSource(
   allowLocalHttp = false,
 ): number | string {
   if (assetPath && offlineAssetUri(assetPath)) return offlineAssetUri(assetPath)!;
+  const registered = remoteReelPath(episodeId);
+  if (registered) {
+    baseUrl = contentBaseUrl();
+    assetPath = registered;
+  }
   if (!baseUrl || !/^[A-Za-z0-9_-]+$/.test(episodeId) ||
       !assetPath || !/^clips\/[A-Za-z0-9_-]+\.mp4$/.test(assetPath)) return bundled;
   try {
