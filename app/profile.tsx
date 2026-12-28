@@ -56,6 +56,7 @@ export default function Profile() {
         </T>
         <Button secondary text="Personalize Scenavio" onPress={() => router.push("/onboarding")} />
         <Button secondary text="Privacy Policy" onPress={() => void Linking.openURL(PRIVACY_POLICY_URL)} />
+        <Button secondary text="Licences & acknowledgments" onPress={() => router.push("/licences")} />
         <PrivacyOptions />
       </Section>
     </Page>
