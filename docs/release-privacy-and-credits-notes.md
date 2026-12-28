@@ -9,6 +9,11 @@ document or adding credits cannot guarantee freedom from legal or platform issue
 - **Privacy policy:** explain actual data processing and user choices. Publish a
   publicly accessible policy URL for the store and hackathon, and link it from
   the app. Keep it consistent with the Google Play Data safety form.
+  Published at
+  https://skytechapps.github.io/scenavio-app/privacy-policy.html (source:
+  `docs/privacy-policy.html`, served with GitHub Pages from `/docs` on `main`);
+  linked from Profile → Preferences → Privacy Policy in the app. Re-verify the
+  final release build against every statement before submitting.
 - **Credits and licenses:** provide a separate, accessible page or section,
   reachable from Profile/Privacy. Include applicable license text, notices,
   attribution and links after checking the exact assets distributed.

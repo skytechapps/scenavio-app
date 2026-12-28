@@ -1,9 +1,10 @@
 import { router } from "expo-router";
-import { View } from "react-native";
+import { Linking, View } from "react-native";
 import { Award, CircleCheck } from "lucide-react-native";
 import { icon, space } from "@/ui/theme";
 import { PrivacyOptions } from "@/ads/AdManager";
 import { catalog } from "@/content/catalog";
+import { PRIVACY_POLICY_URL } from "@/legal";
 import { day, usePlayer } from "@/player/store";
 import { Button, color, Meter, panel, row, T } from "@/ui/kit";
 import { Avatar, Page, Section } from "@/ui/Shell";
@@ -54,6 +55,7 @@ export default function Profile() {
           {profile.explanation} explanations · {profile.level}
         </T>
         <Button secondary text="Personalize Scenavio" onPress={() => router.push("/onboarding")} />
+        <Button secondary text="Privacy Policy" onPress={() => void Linking.openURL(PRIVACY_POLICY_URL)} />
         <PrivacyOptions />
       </Section>
     </Page>
