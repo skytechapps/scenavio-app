@@ -90,6 +90,12 @@ export default function Home() {
 
   return (
     <Page>
+      {featuredWorlds.length > 0 && (
+        <Section title="Explore worlds" link="View all" onPress={() => router.push("/explore")}>
+          <DiscoveryWorlds items={featuredWorlds} active={current?.world.id} featured homeFeatured />
+        </Section>
+      )}
+
       {current ? (
         <View>
           <View style={[row, { justifyContent: "space-between", flexWrap: "wrap" }]}>
@@ -168,7 +174,7 @@ export default function Home() {
       <View style={{ flexDirection: compact ? "column" : "row", gap: space.md }}>
         {next && (
           <View style={{ flex: compact ? undefined : 2 }}>
-            <Section title="Your next lesson">
+            <Section title={next.action === "Continue" ? "Continue learning" : "Your next lesson"}>
               <FeaturedLesson
                 episode={next.episode}
                 action={next.action}
@@ -206,12 +212,6 @@ export default function Home() {
           <EpisodeGrid items={upcoming.slice(0, 4)} />
         </Section>
       )}
-      {featuredWorlds.length > 0 && (
-        <Section title="Explore worlds" link="View all" onPress={() => router.push("/explore")}>
-          <DiscoveryWorlds items={featuredWorlds} active={current?.world.id} featured />
-        </Section>
-      )}
-
       {next?.action === "Replay" && (
         <View style={{ gap: space.micro }}>
           <T size={15} weight="bold">

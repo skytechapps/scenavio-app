@@ -261,18 +261,26 @@ export function EpisodeGrid({ items }: { items: EpisodeInfo[] }) {
   );
 }
 
+const homeWorldSummaries: Record<string, string> = {
+  japan: "My First Days in Japan: meet the Tanaka family and ...",
+};
+
 function WorldCard({
   world,
   active,
   width,
   horizontal,
   featured,
+  descriptionLines,
+  description,
 }: {
   world: World;
   active: boolean;
   width: number;
   horizontal: boolean;
   featured: boolean;
+  descriptionLines?: number;
+  description?: string;
 }) {
   const episodes = inWorld(world.id);
   const completed = usePlayer((p) => episodes.filter((ep) => p.endings[ep.id]?.length).length);
@@ -304,8 +312,8 @@ function WorldCard({
       >
         <T variant="card">{world.title}</T>
         {featured && (
-          <T variant="secondary" tint={color.muted}>
-            {world.description}
+          <T variant="secondary" tint={color.muted} numberOfLines={descriptionLines} ellipsizeMode="tail">
+            {description ?? world.description}
           </T>
         )}
         <View style={[row, { gap: space.micro }]}>
@@ -323,16 +331,18 @@ export function DiscoveryWorlds({
   active,
   horizontal = false,
   featured = false,
+  homeFeatured = false,
 }: {
   items: World[];
   active?: string;
   horizontal?: boolean;
   featured?: boolean;
+  homeFeatured?: boolean;
 }) {
   const { inner, phone, fontScale } = useLayout();
   const [measured, measure] = React.useState<number>();
   const width = measured ?? inner;
-  const rail = phone && horizontal && items.length > 1 && fontScale < 1.5;
+  const rail = phone && (horizontal || homeFeatured) && items.length > 1 && fontScale < 1.5;
   const { columns, cardWidth } = grid(width, items.length, layout.worldMin, fontScale, 4);
   const render = (world: World) => (
     <WorldCard
@@ -340,12 +350,14 @@ export function DiscoveryWorlds({
       world={world}
       active={world.id === active}
       featured={featured}
-      width={rail ? Math.min(256, width - space.major) : cardWidth}
+      descriptionLines={homeFeatured ? 2 : undefined}
+      description={homeFeatured ? homeWorldSummaries[world.id] : undefined}
+      width={rail ? Math.min(homeFeatured ? 300 : 256, width - space.major) : cardWidth}
       horizontal={
-        rail ||
+        !homeFeatured && (rail ||
         (horizontal && !phone) ||
         (columns === 1 && (!featured || width > layout.cardMax * 1.5)) ||
-        (!phone && cardWidth > layout.cardMax)
+        (!phone && cardWidth > layout.cardMax))
       }
     />
   );
@@ -354,6 +366,7 @@ export function DiscoveryWorlds({
       {rail ? (
         <ScrollView
           horizontal
+          accessibilityLabel={homeFeatured ? "Explore worlds" : undefined}
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={{ gap: space.sm }}
         >

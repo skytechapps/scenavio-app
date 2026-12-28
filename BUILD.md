@@ -24,6 +24,16 @@ remote-only build when preparing the registry, for example:
 Keep the source draft; after it is reviewed and published it can be discovered
 from the remote catalog.
 
+Speaking practice uses the `expo-speech-recognition` native module and requires
+a newly built app; Expo Go does not contain that module. The build requests
+microphone permission when the learner starts speaking. Recognition uses the
+device's configured service, which may require internet access and process
+audio remotely. Review the privacy policy and store disclosures before release.
+With the web server running, `npm run smoke:practice` exercises the interface
+using a mock recognizer; this does not replace a real microphone test.
+`npm run smoke:home` checks the Home ordering at phone and tablet widths, and
+`npm run smoke:decision` checks choice guidance with and without reduced motion.
+
 ## Do not use the local Gradle bundle task
 
 `./gradlew bundleRelease` in the `android/` folder still packages the local media assets.  

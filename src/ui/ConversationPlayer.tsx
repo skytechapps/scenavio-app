@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, FlatList, Platform, ScrollView, View } from "react-native";
+import { Animated as RNAnimated, BackHandler, FlatList, Platform, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { router } from "expo-router";
@@ -27,13 +27,14 @@ import {
 } from "lucide-react-native";
 import { finish } from "@/player/progress";
 import { catalog } from "@/content/catalog";
-import { useVoice, VoiceFeedback } from "@/media/Player";
 import { useConversation } from "@/player/useConversation";
 import { toggle, usePlayer } from "@/player/store";
 import type { Episode } from "@/story/schema";
 import { nextInSeries } from "@/story/sequence";
 import { Bone, Button, center, color, fill, Hit, row, T, useLayout } from "./kit";
 import { LearningSheet, type Sheet } from "./LearningSheet";
+import { useMotionPreference } from "./Motion";
+import { PracticeLine } from "./PracticeLine";
 import { time, Transcript } from "./Transcript";
 import { icon, layout, radius, size, space, surface, type } from "./theme";
 
@@ -84,20 +85,6 @@ export function PlayerLoading({ ep }: { ep: Episode }) {
     </View>
   </SafeAreaView>;
 }
-function PracticeLine({ player: p }: { player: Player }) {
-  const voice = useVoice(p.turn.scene.dialogue);
-  return (
-    <View style={[row, { gap: 8, flexWrap: "wrap", paddingHorizontal: 12, paddingVertical: 8 }]}>
-      <T style={{ flex: 1 }} size={13} tint={color.muted}>Your turn: say the line aloud.</T>
-      {voice.available && <Hit label="Hear original line" onPress={() => voice.replay()} style={center}>
-        <Volume2 size={19} color={color.accent} />
-      </Hit>}
-      <Button text="Continue" onPress={p.toggle} />
-      <VoiceFeedback voice={voice} />
-    </View>
-  );
-}
-
 function LessonWords({ ep, inspect, footer }: { ep: Episode; inspect: (word: Episode["vocabulary"][number]) => void; footer: React.ReactElement | null }) {
   const { words, update } = usePlayer();
   return (
@@ -287,38 +274,51 @@ function Controls({
 
 function Decision({ player: p }: { player: Player }) {
   const { translations, assistance } = usePlayer();
+  const reduced = useMotionPreference();
+  const attention = useRef(new RNAnimated.Value(0)).current;
+  useEffect(() => {
+    if (reduced) return;
+    const pulse = RNAnimated.loop(RNAnimated.sequence([
+      RNAnimated.timing(attention, { toValue: 1, duration: 450, useNativeDriver: true }),
+      RNAnimated.timing(attention, { toValue: 0, duration: 450, useNativeDriver: true }),
+    ]), { iterations: 3 });
+    pulse.start();
+    return () => { pulse.stop(); attention.setValue(0); };
+  }, [attention, reduced]);
   return (
     <ScrollView contentContainerStyle={{ padding: space.sm, gap: space.xs }}>
-      <T variant="label" tint={color.accent}>Your response · Video paused</T>
+      <T accessibilityLiveRegion="polite" variant="label" tint={color.accent}>
+        Video paused · Tap an answer to continue
+      </T>
       <T size={18} weight="bold">
         {p.turn.timing.prompt}
       </T>
       {p.turn.choices.map((choice) => (
-        <Hit
-          key={choice.id}
-          label={choice.text}
-          onPress={() => p.choose(choice.id)}
-          style={[
-            row,
-            {
-              ...surface, padding: space.sm, gap: space.xs,
-            },
-          ]}
-        >
-          <View style={{ flex: 1, gap: 4 }}>
-            <T size={19} weight="bold">
-              {choice.native || choice.text}
-            </T>
-            {choice.reading && assistance.reading && (
-              <T tint={color.muted} size={13}>
-                {choice.reading}
+        <View key={choice.id} style={{ borderRadius: radius.card }}>
+          <Hit
+            label={choice.text}
+            onPress={() => p.choose(choice.id)}
+            style={[row, { ...surface, borderColor: color.primaryPressed, padding: space.sm, gap: space.xs }]}
+          >
+            <View style={{ flex: 1, gap: 4 }}>
+              <T size={19} weight="bold">
+                {choice.native || choice.text}
               </T>
-            )}
-            {choice.native && translations && <T>{choice.translation || choice.text}</T>}
-          </View>
-          <ArrowRight color={color.accent} size={22} />
-        </Hit>
+              {choice.reading && assistance.reading && (
+                <T tint={color.muted} size={13}>
+                  {choice.reading}
+                </T>
+              )}
+              {choice.native && translations && <T>{choice.translation || choice.text}</T>}
+            </View>
+            <ArrowRight color={color.accent} size={22} />
+          </Hit>
+          {!reduced && <RNAnimated.View pointerEvents="none" style={[fill, {
+            borderWidth: 2, borderColor: color.accent, borderRadius: radius.card, opacity: attention,
+          }]} />}
+        </View>
       ))}
+      <Button text="Replay question" onPress={p.toggle} secondary />
     </ScrollView>
   );
 }
@@ -336,6 +336,8 @@ export function ConversationPlayer({ ep }: { ep: Episode }) {
   const line = p.turn.scene.dialogue;
   const reading = assistance.reading && line.reading !== line.text ? line.reading : undefined;
   const deciding = p.stop === "decide";
+  const practiceTurn = !full && !deciding && tab === "Practice" && p.stop === "practice";
+  const roleSelection = !full && tab === "Practice" && !p.practiceActor;
   const maxWidth = full ? width : Math.min(width, layout.content);
   const gutter = split ? space.md : 0;
   const mediaWidth = split ? Math.floor((maxWidth - gutter) * 0.55) : maxWidth;
@@ -440,9 +442,34 @@ export function ConversationPlayer({ ep }: { ep: Episode }) {
             })}
           </View>
         </View>
-        <View style={{ flex: 1, minHeight: 0, flexDirection: split ? "row" : "column", gap: gutter }}>
+        {roleSelection && <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }}>
+          <T variant="section">Choose your role</T>
+          <T tint={color.muted}>Pick a character to practice their lines. The story will start from the beginning.</T>
+          {reel.cast.map((actor) => <Hit key={actor.id} label={`Practice as ${actor.name}`}
+            onPress={() => p.practice(actor.id)} style={[surface, row, { padding: space.md, gap: space.sm }]}>
+            <View style={{ flex: 1 }}>
+              <T variant="card">{actor.name}</T>
+              <T variant="secondary" tint={color.muted}>Practice as {actor.name}</T>
+            </View>
+            <ArrowRight size={icon.control} color={color.accent} />
+          </Hit>)}
+          <T variant="meta" tint={color.muted}>Your existing lesson progress will be kept.</T>
+        </ScrollView>}
+        {!roleSelection && !full && tab === "Practice" && <View style={[row, { gap: space.xs, paddingHorizontal: space.sm, paddingBottom: space.xs }]}
+          accessible accessibilityRole="progressbar"
+          accessibilityLabel="Conversation progress"
+          accessibilityValue={{ min: 0, max: p.turns.length, now: p.index + 1 }}>
+          <T variant="meta" tint={color.muted}>{p.index + 1} of {p.turns.length}</T>
+          <View style={[row, { flex: 1, gap: 3 }]}>
+            {Array.from({ length: Math.min(p.turns.length, 20) }, (_, index) =>
+              <View key={index} style={{ flex: 1, height: 5, borderRadius: 3,
+                backgroundColor: index < Math.ceil((p.index + 1) / p.turns.length * Math.min(p.turns.length, 20))
+                  ? color.accent : color.line }} />)}
+          </View>
+        </View>}
+        <View style={{ display: roleSelection ? "none" : "flex", flex: 1, minHeight: 0, flexDirection: split ? "row" : "column", gap: gutter }}>
           <View style={{ width: mediaWidth, minHeight: 0, flex: full ? 1 : undefined,
-            maxHeight: split || full ? undefined : "64%" }}>
+              maxHeight: split || full ? undefined : practiceTurn || deciding ? "42%" : "64%" }}>
             <ScrollView style={{ flexGrow: full ? 1 : 0, flexShrink: 1, backgroundColor: color.panel }}
               contentContainerStyle={{ alignItems: "stretch", justifyContent: full ? "center" : "flex-start", flexGrow: 1 }}>
               <View style={{ backgroundColor: color.textOverlay, alignItems: "center" }}>
@@ -454,9 +481,17 @@ export function ConversationPlayer({ ep }: { ep: Episode }) {
                     </View>
                   )}
                   <Hit label="Toggle playback" onPress={p.toggle} style={fill}><View /></Hit>
+                  {practiceTurn && <View pointerEvents="none" style={{
+                    position: "absolute", left: space.xs, bottom: space.xs, backgroundColor: color.scrim,
+                    paddingHorizontal: space.xs, paddingVertical: space.micro, borderRadius: radius.control,
+                  }}>
+                    <T variant="label" tint={color.accent}>
+                      {reel.cast.find((actor) => actor.id === p.turn.timing.speaker)?.name ?? "Your turn"}
+                    </T>
+                  </View>}
                 </View>
               </View>
-              <View style={{ paddingHorizontal: space.sm, paddingVertical: space.xs, minHeight: captionHeight }}>
+              {!practiceTurn && <View style={{ paddingHorizontal: space.sm, paddingVertical: space.xs, minHeight: captionHeight }}>
                 {p.failed ? <View style={{ gap: space.micro }}>
                   <T accessibilityRole="alert" variant="card">Video unavailable</T>
                   <T variant="secondary" tint={color.muted}>Check your connection and try again. Your place is saved.</T>
@@ -465,16 +500,21 @@ export function ConversationPlayer({ ep }: { ep: Episode }) {
                   <T variant="native">{line.text}</T>
                   {reading && <T variant="reading" tint={color.muted}>{reading}</T>}
                   {translations && <T variant="secondary">{line.translations?.en ?? line.meaning}</T>}
-                  {p.loading && !p.slowLoading && <T accessibilityLiveRegion="polite" variant="meta" tint={color.muted}>
+                  {!deciding && p.loading && !p.slowLoading && <T accessibilityLiveRegion="polite" variant="meta" tint={color.muted}>
                     {p.hasFrame ? "Buffering video…" : "Loading video…"}
                   </T>}
                 </>}
-              </View>
+              </View>}
             </ScrollView>
+            {practiceTurn && p.failed && <View style={{ backgroundColor: color.panel, padding: space.sm, gap: space.micro }}>
+              <T accessibilityRole="alert" variant="secondary">Video unavailable. Check your connection and try again.</T>
+              <Button text="Retry video" onPress={p.retry} secondary />
+            </View>}
             {p.slowLoading && !p.failed && <View style={{ backgroundColor: color.panel, paddingHorizontal: space.sm, paddingBottom: space.xs }}>
               <Button text="Video is taking longer · Retry" onPress={p.retry} secondary />
             </View>}
-            <Controls player={p} full={full} expand={expand} width={mediaWidth} speed={() => openSheet("speed")} />
+            {!practiceTurn && !(deciding && !split && !full) &&
+              <Controls player={p} full={full} expand={expand} width={mediaWidth} speed={() => openSheet("speed")} />}
           </View>
           <View
             style={{
@@ -485,8 +525,8 @@ export function ConversationPlayer({ ep }: { ep: Episode }) {
             }}
           >
             {deciding && <Decision player={p} />}
-            {!full && !deciding && tab === "Practice" && <View style={{ maxHeight: "44%" }}>
-              <ScrollView contentContainerStyle={{ paddingHorizontal: space.sm, paddingVertical: space.micro }}>
+            {!full && !deciding && tab === "Practice" && <View style={practiceTurn ? { flex: 1, minHeight: 0 } : { maxHeight: "44%" }}>
+              <ScrollView contentContainerStyle={{ paddingHorizontal: space.sm, paddingVertical: space.micro, gap: space.xs }}>
                 <T variant="label" tint={color.muted}>Choose your character</T>
                 <View style={[row, { flexWrap: "wrap", gap: space.micro }]}>{reel.cast.map(actor => (
                   <Hit key={actor.id} label={`Practice as ${actor.name}`} active={p.practiceActor === actor.id}
@@ -495,7 +535,9 @@ export function ConversationPlayer({ ep }: { ep: Episode }) {
                     {p.practiceActor === actor.id && <Check size={icon.small} color={color.accent} />}
                     <T variant="button">{actor.name}</T>
                   </Hit>))}</View>
-                {p.stop === "practice" && <PracticeLine player={p} />}
+                {practiceTurn && <PracticeLine key={`${ep.id}:${p.turn.scene.id}`}
+                  line={line} language={reel.language} vocabulary={ep.vocabulary} onContinue={p.toggle}
+                  showReading={assistance.reading} showTranslation={translations} />}
               </ScrollView>
             </View>}
             {p.stop === "complete" && (
@@ -507,15 +549,16 @@ export function ConversationPlayer({ ep }: { ep: Episode }) {
               >
                 <Button secondary text="Replay" icon={RotateCcw} onPress={p.restart} />
                 <Button
-                  text="See outcome"
+                  text={tab === "Practice" ? "Back to lesson" : "See outcome"}
                   icon={Check}
                   onPress={() => {
-                    if (finish(ep, p.turn.run)) router.replace("/results");
+                    if (tab === "Practice") { p.practice(null); setTab("Watch"); }
+                    else if (finish(ep, p.turn.run)) router.replace("/results");
                   }}
                 />
               </View>
             )}
-            <View style={{ flex: 1, minHeight: 0, display: full || deciding ? "none" : "flex" }}>
+            <View style={{ flex: 1, minHeight: 0, display: full || deciding || practiceTurn ? "none" : "flex" }}>
               {tab === "Vocabulary" ? <LessonWords ep={ep} inspect={openSheet} footer={nextLink} /> : <Transcript
                 turns={p.turns}
                 cast={reel.cast}

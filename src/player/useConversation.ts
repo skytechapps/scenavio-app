@@ -35,6 +35,9 @@ export function useConversation(ep: Episode) {
   const pendingSeek = useRef<{ ms: number; at: number } | null>(null);
   const repeated = useRef(false);
   const practiced = useRef<string | null>(null);
+  const practicing = useRef(false);
+  const beforePractice = useRef<typeof snapshot | null>(null);
+  const beforePracticeLoop = useRef(false);
   const reel = ep.conversation!;
   const { turns, index, stop, ms } = snapshot;
   const turn = turns[index];
@@ -148,6 +151,8 @@ export function useConversation(ep: Episode) {
     if (!focused) controls.pause();
   }, [focused, controls]);
   useEffect(() => {
+    // Roleplay is a separate rehearsal: it must not overwrite a saved run.
+    if (practicing.current) return;
     const p = usePlayer.getState();
     p.update({ active: ep.id, runs: { ...p.runs, [ep.id]: turn.run } });
   }, [ep.id, turn]);
@@ -220,17 +225,33 @@ export function useConversation(ep: Episode) {
     changeMode,
     practiceActor,
     practice(key: string | null) {
+      if (!key) {
+        const previous = beforePractice.current;
+        practicing.current = false;
+        beforePractice.current = null;
+        setPracticeActor(null);
+        practiced.current = null;
+        if (previous) {
+          setLoop(beforePracticeLoop.current);
+          jump(previous.turns, previous.index, previous.ms, false, previous.stop);
+        }
+        return;
+      }
+      if (key === practiceActor) return;
+      if (!practicing.current) {
+        beforePractice.current = clock.current;
+        beforePracticeLoop.current = loop;
+      }
+      practicing.current = true;
       practiced.current = null;
       setPracticeActor(key);
-      if (key && turn.timing.speaker === key) {
-        practiced.current = turn.scene.id;
-        jump(turns, index, turn.timing.startMs, false, "practice");
-      } else if (stop === "practice") {
-        write({ ...clock.current, stop: null });
-        controls.play();
-      } else if (key && !stop) {
-        controls.play();
-      }
+      setLoop(false);
+      const path = timeline(ep, {}, ep.start);
+      const first = path[0];
+      if (first.timing.speaker === key) {
+        practiced.current = first.scene.id;
+        jump(path, 0, first.timing.startMs, false, "practice");
+      } else jump(path, 0, first.timing.startMs, true);
     },
     loop,
     repeat,

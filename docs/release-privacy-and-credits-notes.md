@@ -42,6 +42,11 @@ Before writing user-facing promises, confirm and disclose as applicable:
   launch, when returning to the app and periodically while it is open; it caches
   episode metadata on-device. Check actual Cloudflare logging, retention and
   any relevant disclosures for the deployed configuration.
+- Speaking practice requests microphone and (where applicable) speech-recognition
+  permission only when started. It uses the device or browser's selected speech
+  recognition service, which may process audio over the network; review that
+  service's actual practices, platform settings and Play Data safety disclosures.
+  The app does not intentionally save recordings or recognition transcripts.
 - Whether Google Mobile Ads is enabled in the release, which ad formats and
   identifiers or device data are involved, the SDK/provider's practices,
   consent requirements and how users can revisit privacy choices.
@@ -60,6 +65,9 @@ enabled service and flow.
 
 ## Speech, reactions and third-party notices
 
+- **Speaking practice dependencies:** retain and include the MIT notices for
+  `expo-speech-recognition` and WanaKana (`docs/licenses/`) in distributed
+  credits. The app still needs an accessible credits/licenses page.
 - **Kokoro v1.0:** the [official model page](https://huggingface.co/hexgrad/Kokoro-82M)
   identifies Apache-2.0 model weights and says deployment in production is
   permitted. The project uses locally generated speech, not runtime Kokoro

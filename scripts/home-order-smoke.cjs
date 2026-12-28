@@ -1,0 +1,49 @@
+// Start the web server on localhost:8081 before running this smoke test.
+const { chromium } = require("playwright-core");
+
+async function run() {
+  const browser = await chromium.launch({
+    headless: true,
+    executablePath: process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    args: ["--no-sandbox"],
+  });
+  try {
+    for (const viewport of [{ width: 393, height: 852 }, { width: 1024, height: 768 }]) {
+      const page = await browser.newPage({ viewport });
+      await page.addInitScript(() => {
+        localStorage.setItem("scenavio-player", JSON.stringify({
+          state: {
+            onboardingComplete: true, selectedWorld: "japan", selectedLanguage: "ja",
+            active: "hello-little-host",
+            runs: { "hello-little-host": { episode: "hello-little-host", scene: "hello", steps: [], flags: [], words: [], xp: 0 } },
+          },
+          version: 1,
+        }));
+      });
+      await page.goto("http://localhost:8081/", { waitUntil: "domcontentloaded" });
+      await page.getByText("Explore worlds", { exact: true }).waitFor();
+      await page.getByText("Continue learning", { exact: true }).waitFor();
+      const text = await page.locator("body").innerText();
+      if (text.indexOf("Explore worlds") > text.indexOf("Continue learning")) throw Error("Home sections are out of order");
+      const japan = page.getByRole("button", { name: /Japan Adventure, .* episodes complete/ });
+      await japan.waitFor();
+      await page.getByRole("button", { name: /Seoul Stories, coming soon/ }).waitFor();
+      const summary = page.getByText(/My First Days in Japan:/);
+      if (await summary.innerText() !== "My First Days in Japan: meet the Tanaka family and ...") {
+        throw Error("Home Japan summary is not the requested short text");
+      }
+      const clamp = await summary.evaluate((element) => getComputedStyle(element).webkitLineClamp);
+      if (clamp !== "2") throw Error("Home world summary must be limited to two lines");
+      const card = await japan.boundingBox();
+      if (viewport.width < 640 && (!card || card.width < 250)) throw Error("Featured world artwork is too narrow");
+      await japan.click();
+      await page.getByText("My First Days in Japan: meet the Tanaka family and find your place in a Tokyo household, from your first hello to a seat at the table.", { exact: true }).waitFor();
+      await page.goto("http://localhost:8081/", { waitUntil: "domcontentloaded" });
+      await page.getByRole("button", { name: /Seoul Stories, coming soon/ }).click();
+      await page.getByText("Coming soon · Stories are in development.", { exact: true }).waitFor();
+      console.log(`Worlds before continue passed (${viewport.width}x${viewport.height})`);
+      await page.close();
+    }
+  } finally { await browser.close(); }
+}
+run().catch((error) => { console.error(error); process.exitCode = 1; });

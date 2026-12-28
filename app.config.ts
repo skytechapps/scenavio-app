@@ -12,7 +12,7 @@ const config: ExpoConfig = {
   orientation: "default",
   userInterfaceStyle: "dark",
   backgroundColor: background,
-  android: { package: "app.scenavio.mobile", blockedPermissions: ["android.permission.RECORD_AUDIO"],
+  android: { package: "app.scenavio.mobile",
     adaptiveIcon: { foregroundImage: "./assets/adaptive-foreground.png", backgroundColor: background } },
   ios: { bundleIdentifier: "app.scenavio.mobile", supportsTablet: true },
   web: { bundler: "metro", favicon: "./assets/icon.png" },
@@ -24,6 +24,10 @@ const config: ExpoConfig = {
     "expo-video",
     "expo-sqlite",
     ["expo-audio", { microphonePermission: false, recordAudioAndroid: false }],
+    ["expo-speech-recognition", {
+      microphonePermission: "Allow Scenavio to listen when you practice speaking.",
+      speechRecognitionPermission: "Allow Scenavio to recognize your spoken practice.",
+    }],
     ["expo-splash-screen", { backgroundColor: background, image: "./assets/icon.png", imageWidth: 115 }],
     [
       "react-native-google-mobile-ads",
