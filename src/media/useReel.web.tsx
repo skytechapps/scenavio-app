@@ -50,7 +50,9 @@ export function useReel(
       seek(ms: number) {
         if (ref.current) ref.current.currentTime = ms / 1000;
       },
-      play() {
+      play(speed?: number, mute?: boolean) {
+        if (ref.current && speed !== undefined) ref.current.playbackRate = speed;
+        if (ref.current && mute !== undefined) ref.current.muted = mute;
         void ref.current?.play().catch((error: DOMException) => {
           if (!["AbortError", "NotAllowedError"].includes(error.name)) fail(true);
         });

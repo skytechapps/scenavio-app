@@ -7,7 +7,7 @@ const config: ExpoConfig = {
   name: "Scenavio",
   slug: "scenavio",
   scheme: "scenavio",
-  version: "1.0.6",
+  version: "1.0.7",
   icon: "./assets/icon.png",
   orientation: "default",
   userInterfaceStyle: "dark",

@@ -8,6 +8,11 @@ type Reading = { text: string; reading?: string };
  * dictionary. Unknown or ambiguous kanji remain explicitly unresolved.
  */
 export function speechReading(text: string, vocabulary: Reading[]): { reading: string; complete: boolean } {
+  return createSpeechReader(vocabulary)(text);
+}
+
+/** Build the lesson dictionary once for all interim and final hypotheses. */
+export function createSpeechReader(vocabulary: Reading[]) {
   const readings = new Map<string, Map<string, string>>();
   const entries: { text: string; reading: string }[] = [];
   const add = (source: string, reading: string) => {
@@ -62,6 +67,10 @@ export function speechReading(text: string, vocabulary: Reading[]): { reading: s
   }
   const keys = [...readings.keys()].filter((key) => readings.get(key)!.size === 1)
     .sort((a, b) => b.length - a.length);
+  return (text: string) => read(text, keys, readings);
+}
+
+function read(text: string, keys: string[], readings: Map<string, Map<string, string>>) {
   const source = text.normalize("NFKC");
   const parts: string[] = [];
   let complete = true;

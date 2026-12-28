@@ -21,7 +21,7 @@ function initial(ep: Episode) {
     0,
     turns.findIndex((t) => t.scene.id === saved?.scene),
   );
-  return { turns, index, stop: null as Stop, ms: turns[index].timing.startMs };
+  return { turns, index, stop: null as Stop, ms: turns[index].timing.startMs, previewRate: 0 };
 }
 
 export function useConversation(ep: Episode) {
@@ -34,8 +34,7 @@ export function useConversation(ep: Episode) {
   const clock = useRef(snapshot);
   const pendingSeek = useRef<{ ms: number; at: number } | null>(null);
   const repeated = useRef(false);
-  const practiced = useRef<string | null>(null);
-  const practicing = useRef(false);
+  const role = useRef<string | null>(null);
   const beforePractice = useRef<typeof snapshot | null>(null);
   const beforePracticeLoop = useRef(false);
   const reel = ep.conversation!;
@@ -46,7 +45,7 @@ export function useConversation(ep: Episode) {
       process.env.EXPO_PUBLIC_REEL_PILOT_URL, __DEV__) ||
       installedReelSource(ep.id, pack.animations.find((asset) => asset.id === reel.video)?.path,
         clips[reel.video], process.env.EXPO_PUBLIC_CONTENT_BASE_URL, __DEV__),
-    assistance.rate, !voice || turn.timing.speaker === practiceActor, tick,
+    snapshot.previewRate || assistance.rate, !snapshot.previewRate && !voice, tick,
   );
   const [slowLoading, setSlowLoading] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
@@ -63,13 +62,25 @@ export function useConversation(ep: Episode) {
     clock.current = next;
     setSnapshot(next);
   }
-  function jump(path: Turn[], i: number, mediaMs: number, play: boolean, reason: Stop = null) {
+  function jump(path: Turn[], i: number, mediaMs: number, play: boolean, reason: Stop = null, previewRate = 0) {
     repeated.current = false;
+    if (play && !previewRate && path[i].timing.speaker === role.current) {
+      play = false;
+      reason = "practice";
+      mediaMs = path[i].timing.startMs;
+    }
     if (!play) controls.pause();
     pendingSeek.current = { ms: mediaMs, at: Date.now() };
-    write({ turns: path, index: i, ms: mediaMs, stop: reason });
+    write({ turns: path, index: i, ms: mediaMs, stop: reason, previewRate });
     controls.seek(mediaMs);
-    if (play) controls.play();
+    if (play) controls.play(previewRate || assistance.rate, !previewRate && !voice);
+  }
+  // Listen uses the already loaded, muxed reel. Keep the practice card and
+  // story clock parked while previewing just this speaker's sentence.
+  function preview(rate: number) {
+    const state = clock.current;
+    if (state.stop !== "practice" || (!rate && !state.previewRate)) return;
+    jump(state.turns, state.index, state.turns[state.index].timing.startMs, !!rate, "practice", rate);
   }
   function park(i: number, reason: Stop) {
     const path = clock.current.turns;
@@ -79,6 +90,13 @@ export function useConversation(ep: Episode) {
   function tick(now: number, seeked = false) {
     const state = clock.current;
     if (!Number.isFinite(now)) return;
+    if (state.stop === "practice") {
+      if (!state.previewRate) return;
+      if (pendingSeek.current && Math.abs(now - state.ms) > 450 && Date.now() - pendingSeek.current.at < 650) return;
+      pendingSeek.current = null;
+      if (now >= state.turns[state.index].timing.endMs - 35) preview(0);
+      return;
+    }
     if (seeked) {
       // Browser media controls can also seek while paused. Map physical time
       // back to this path without accidentally revealing a different ending.
@@ -96,7 +114,9 @@ export function useConversation(ep: Episode) {
       else {
         pendingSeek.current = null;
         repeated.current = false;
-        write({ ...state, ms: now, index: target, stop: null });
+        if (state.turns[target].timing.speaker === practiceActor)
+          jump(state.turns, target, state.turns[target].timing.startMs, false, "practice");
+        else write({ ...state, ms: now, index: target, stop: null });
       }
       return;
     }
@@ -110,8 +130,7 @@ export function useConversation(ep: Episode) {
     const current = path[i];
     const { startMs, endMs } = current.timing;
     if (now < startMs) return;
-    if (practiceActor === current.timing.speaker && practiced.current !== current.scene.id) {
-      practiced.current = current.scene.id;
+    if (practiceActor === current.timing.speaker) {
       jump(path, i, startMs, false, "practice");
       return;
     }
@@ -132,8 +151,8 @@ export function useConversation(ep: Episode) {
       repeated.current = true;
     } else if (action === "advance") {
       const next = path[i + 1];
-      practiced.current = null;
-      if (endMs !== next.timing.startMs) jump(path, i + 1, next.timing.startMs, true);
+      if (endMs !== next.timing.startMs || next.timing.speaker === practiceActor)
+        jump(path, i + 1, next.timing.startMs, true);
       else {
         repeated.current = false;
         write({ ...state, index: i + 1, ms: now });
@@ -152,7 +171,7 @@ export function useConversation(ep: Episode) {
   }, [focused, controls]);
   useEffect(() => {
     // Roleplay is a separate rehearsal: it must not overwrite a saved run.
-    if (practicing.current) return;
+    if (role.current) return;
     const p = usePlayer.getState();
     p.update({ active: ep.id, runs: { ...p.runs, [ep.id]: turn.run } });
   }, [ep.id, turn]);
@@ -169,7 +188,6 @@ export function useConversation(ep: Episode) {
     jump(turns, target.index, target.mediaMs, play);
   }
   function replay(i: number) {
-    practiced.current = null;
     seek(turns[Math.max(0, i)].from, true);
   }
   function next() {
@@ -183,13 +201,13 @@ export function useConversation(ep: Episode) {
     jump(path, 0, path[0].timing.startMs, true);
   }
   function toggle() {
-    if (playing) controls.pause();
+    if (stop === "practice") {
+      if (snapshot.previewRate) preview(0);
+      else next();
+    }
+    else if (playing) controls.pause();
     else if (stop === "complete") restart();
     else if (stop === "hold") next();
-    else if (stop === "practice") {
-      write({ ...clock.current, stop: null });
-      controls.play();
-    }
     else if (stop === "decide") replay(index);
     else controls.play();
   }
@@ -197,7 +215,6 @@ export function useConversation(ep: Episode) {
     if (clock.current.stop !== "decide") return;
     const answers = Object.fromEntries(turn.run.steps.map((step) => [step.scene, step.choice]));
     const path = timeline(ep, { ...answers, [turn.scene.id]: id }, turns[0].scene.id);
-    practiced.current = null;
     jump(path, index + 1, path[index + 1].timing.startMs, true);
   }
   function changeMode(value: Mode) {
@@ -224,13 +241,17 @@ export function useConversation(ep: Episode) {
     mode,
     changeMode,
     practiceActor,
+    preview,
+    previewRate: snapshot.previewRate,
+    finishPracticeLine() {
+      if (clock.current.stop === "practice" && clock.current.turns[clock.current.index] === turn) next();
+    },
     practice(key: string | null) {
       if (!key) {
         const previous = beforePractice.current;
-        practicing.current = false;
+        role.current = null;
         beforePractice.current = null;
         setPracticeActor(null);
-        practiced.current = null;
         if (previous) {
           setLoop(beforePracticeLoop.current);
           jump(previous.turns, previous.index, previous.ms, false, previous.stop);
@@ -238,20 +259,15 @@ export function useConversation(ep: Episode) {
         return;
       }
       if (key === practiceActor) return;
-      if (!practicing.current) {
+      if (!role.current) {
         beforePractice.current = clock.current;
         beforePracticeLoop.current = loop;
       }
-      practicing.current = true;
-      practiced.current = null;
+      role.current = key;
       setPracticeActor(key);
       setLoop(false);
       const path = timeline(ep, {}, ep.start);
-      const first = path[0];
-      if (first.timing.speaker === key) {
-        practiced.current = first.scene.id;
-        jump(path, 0, first.timing.startMs, false, "practice");
-      } else jump(path, 0, first.timing.startMs, true);
+      jump(path, 0, path[0].timing.startMs, true);
     },
     loop,
     repeat,

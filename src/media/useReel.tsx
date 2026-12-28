@@ -67,8 +67,12 @@ export function useReel(source: number | string, rate: number, muted: boolean, t
           player.currentTime = ms / 1000;
         });
       },
-      play() {
-        quietly(() => player.play());
+      play(speed?: number, mute?: boolean) {
+        quietly(() => {
+          if (speed !== undefined) player.playbackRate = speed;
+          if (mute !== undefined) player.muted = mute;
+          player.play();
+        });
       },
       pause() {
         quietly(() => player.pause());

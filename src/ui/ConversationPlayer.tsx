@@ -419,6 +419,7 @@ export function ConversationPlayer({ ep }: { ep: Episode }) {
                   active={selected}
                   key={name}
                   onPress={() => {
+                    if (selected) return;
                     setTab(name);
                     if (name !== "Practice") p.practice(null);
                     if (name === "Vocabulary" || name === "Practice") p.pause();
@@ -480,7 +481,7 @@ export function ConversationPlayer({ ep }: { ep: Episode }) {
                       <Bone height={videoWidth / size.artwork} radius={0} />
                     </View>
                   )}
-                  <Hit label="Toggle playback" onPress={p.toggle} style={fill}><View /></Hit>
+                  {!practiceTurn && <Hit label="Toggle playback" onPress={p.toggle} style={fill}><View /></Hit>}
                   {practiceTurn && <View pointerEvents="none" style={{
                     position: "absolute", left: space.xs, bottom: space.xs, backgroundColor: color.scrim,
                     paddingHorizontal: space.xs, paddingVertical: space.micro, borderRadius: radius.control,
@@ -527,7 +528,7 @@ export function ConversationPlayer({ ep }: { ep: Episode }) {
             {deciding && <Decision player={p} />}
             {!full && !deciding && tab === "Practice" && <View style={practiceTurn ? { flex: 1, minHeight: 0 } : { maxHeight: "44%" }}>
               <ScrollView contentContainerStyle={{ paddingHorizontal: space.sm, paddingVertical: space.micro, gap: space.xs }}>
-                <T variant="label" tint={color.muted}>Choose your character</T>
+                {!practiceTurn && <T variant="label" tint={color.muted}>Choose your character</T>}
                 <View style={[row, { flexWrap: "wrap", gap: space.micro }]}>{reel.cast.map(actor => (
                   <Hit key={actor.id} label={`Practice as ${actor.name}`} active={p.practiceActor === actor.id}
                     onPress={() => p.practice(actor.id)} style={[row, center, { paddingHorizontal: space.sm, gap: space.micro, borderRadius: radius.control,
@@ -536,7 +537,9 @@ export function ConversationPlayer({ ep }: { ep: Episode }) {
                     <T variant="button">{actor.name}</T>
                   </Hit>))}</View>
                 {practiceTurn && <PracticeLine key={`${ep.id}:${p.turn.scene.id}`}
-                  line={line} language={reel.language} vocabulary={ep.vocabulary} onContinue={p.toggle}
+                  line={line} language={reel.language} vocabulary={ep.vocabulary} segments={p.turn.timing.segments}
+                  onContinue={p.finishPracticeLine}
+                  preview={p.preview} previewRate={p.previewRate} videoFailed={p.failed} suspended={sheet !== null}
                   showReading={assistance.reading} showTranslation={translations} />}
               </ScrollView>
             </View>}
