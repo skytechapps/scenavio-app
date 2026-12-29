@@ -9,6 +9,11 @@ if (version < 1)
     db.execSync(`CREATE TABLE snapshots (id TEXT PRIMARY KEY, value TEXT NOT NULL);
     PRAGMA user_version = 1;`);
   });
+export function clearStorage() {
+  try { db.execSync("PRAGMA secure_delete = ON;"); } catch { /* Best effort on older SQLite builds. */ }
+  db.runSync("DELETE FROM snapshots");
+  try { db.execSync("PRAGMA wal_checkpoint(TRUNCATE);"); } catch { /* Best effort if no WAL is active. */ }
+}
 export const storage: StateStorage = {
   getItem: (id) =>
     db.getFirstSync<{ value: string }>("SELECT value FROM snapshots WHERE id=?", id)?.value ?? null,

@@ -45,26 +45,37 @@ export type Player = {
   completed: number;
   result?: { run: Run; earned: number; daily: boolean; bonus: number };
   update: (data: Partial<Player>) => void;
+  reset: () => void;
 };
+const initial = {
+  xp: 0,
+  streak: 0,
+  lastDay: 0,
+  completed: 0,
+  saved: [],
+  words: [],
+  discovered: [],
+  endings: {},
+  runs: {},
+  translations: true,
+  assistance: { reading: true, meanings: true, autoPause: false, repeatHard: false, rate: 1 },
+  voice: true,
+  profile: { interests: [], goal: "", level: "Beginner", explanation: "English" },
+  offline: [],
+  offlineAdSlot: false,
+  active: undefined,
+  selectedWorld: undefined,
+  selectedLanguage: undefined,
+  selectedSeries: undefined,
+  onboardingComplete: undefined,
+  result: undefined,
+} satisfies Omit<Player, "update" | "reset">;
 export const usePlayer = create<Player>()(
   persist(
     (set) => ({
-      xp: 0,
-      streak: 0,
-      lastDay: 0,
-      completed: 0,
-      saved: [],
-      words: [],
-      discovered: [],
-      endings: {},
-      runs: {},
-      translations: true,
-      assistance: { reading: true, meanings: true, autoPause: false, repeatHard: false, rate: 1 },
-      voice: true,
-      profile: { interests: [], goal: "", level: "Beginner", explanation: "English" },
-      offline: [],
-      offlineAdSlot: false,
+      ...initial,
       update: (data) => set(data),
+      reset: () => set(initial),
     }),
     { name: "scenavio-player", version: 1, storage: createJSONStorage(() => storage) },
   ),

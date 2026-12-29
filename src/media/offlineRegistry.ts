@@ -26,6 +26,12 @@ export function offlineAssetUri(path: string) {
   return registry.get(path);
 }
 
+export function clearOfflineAssets() {
+  registry.clear();
+  pathsByEpisode.clear();
+  owners.clear();
+}
+
 export function removeOfflineAssets(episodeId: string) {
   const paths = pathsByEpisode.get(episodeId);
   if (!paths) return;
