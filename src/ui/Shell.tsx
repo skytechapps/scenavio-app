@@ -6,6 +6,7 @@ import { router, usePathname, type Href } from "expo-router";
 import { day, usePlayer } from "@/player/store";
 import { Art, Button, center, color, Hit, row, T, useLayout } from "./kit";
 import { icon, layout, radius, size, space } from "./theme";
+import { Vio, VioMark, Wordmark, type ReactionName } from "./Vio";
 
 const pages = [
   ["/", "Home", House], ["/explore", "Explore", Compass],
@@ -57,9 +58,9 @@ function Header({ detail, desktop }: { detail?: Detail; desktop: boolean }) {
           </Hit>
           <T accessibilityRole="header" variant="card" style={{ flex: 1 }}>{detail.title}</T>
         </View> : <Hit label="Scenavio home" onPress={() => router.navigate("/")}
-          style={[row, { gap: space.xs, flexShrink: 1 }]}>
-          <View style={{ width: 28, height: 28 }}><Art name="mark" /></View>
-          <T size={20} weight="bold" style={{ flexShrink: 1 }}>Scenavio</T>
+          style={[row, { flexShrink: 1 }]}>
+          <VioMark size={42} />
+          <Wordmark width={inner < 320 ? 85 : 101} />
         </Hit>}
         {desktop && <Nav />}
         {!detail && <Hit label={`${streak} day streak, ${xp} XP. Open profile`} onPress={() => router.push("/profile")}
@@ -145,15 +146,13 @@ export function Section({ title, link, onPress, children, compact }: PropsWithCh
     </View>
   );
 }
-export function EmptyState({ icon: Icon, title, message, action, onPress }: {
-  icon: LucideIcon; title: string; message: string; action?: string; onPress?: () => void;
+export function EmptyState({ pose, title, message, action, onPress }: {
+  pose: ReactionName; title: string; message: string; action?: string; onPress?: () => void;
 }) {
-  return <View style={{ alignItems: "flex-start", gap: space.xs, maxWidth: layout.sheet, paddingVertical: space.sm }}>
-    <View style={[center, { backgroundColor: color.selected, width: size.target, height: size.target, borderRadius: radius.card }]}>
-      <Icon size={icon.nav} color={color.accent} />
-    </View>
-    <T variant="section">{title}</T>
-    <T variant="secondary" tint={color.muted}>{message}</T>
-    {action && onPress && <Button text={action} onPress={onPress} />}
+  return <View style={{ alignItems: "center", alignSelf: "center", gap: space.sm, maxWidth: layout.sheet, paddingVertical: space.sm }}>
+    <Vio name={pose} size={108} />
+    <T variant="section" style={{ textAlign: "center" }}>{title}</T>
+    <T variant="secondary" tint={color.muted} style={{ textAlign: "center" }}>{message}</T>
+    {action && onPress && <View><Button text={action} onPress={onPress} /></View>}
   </View>;
 }

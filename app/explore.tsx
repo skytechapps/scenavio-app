@@ -80,7 +80,7 @@ export default function Explore() {
         <T accessibilityLiveRegion="polite" variant="meta" tint={color.muted}>{matching.length} {matching.length === 1 ? "story" : "stories"}</T>
         {series.filter((item) => matching.some((ep) => ep.world === item.world && ep.series === item.id)).map((item) =>
           <SeriesCard key={`${item.world}-${item.id}`} series={item} />)}
-        {!matching.length && <EmptyState icon={Search} title="No matching stories" message="Try another title, language or difficulty."
+        {!matching.length && <EmptyState pose="thinking" title="No matching stories" message="Try another title, language or difficulty."
           action="Reset search and filters" onPress={() => { setQuery(""); setLanguage("All"); setLevel("All"); setCategory("All"); }} />}
       </Section>
     </ListPage>

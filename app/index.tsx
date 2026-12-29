@@ -7,7 +7,7 @@ import { episodeById, glossary } from "@/content/pack";
 import { day, usePlayer } from "@/player/store";
 import { journeyEpisodes, journeys, nextLesson } from "@/story/journey";
 import { play } from "@/ui/Cards";
-import { DiscoveryWorlds, EpisodeCard, EpisodeGrid, FeaturedLesson } from "@/ui/DiscoveryCards";
+import { DiscoveryWorlds, EpisodeCard, FeaturedLesson, UpNext } from "@/ui/DiscoveryCards";
 import { recentlyPublished, useCatalogRevision } from "@/story/liveCatalog";
 import { DailyProgress } from "@/ui/DailyProgress";
 import { color, Hit, row, T, useLayout } from "@/ui/kit";
@@ -209,7 +209,7 @@ export default function Home() {
       )}
       {upcoming.length > 0 && (
         <Section title="Up next">
-          <EpisodeGrid items={upcoming.slice(0, 4)} />
+          <UpNext items={upcoming.slice(0, 4)} />
         </Section>
       )}
       {next?.action === "Replay" && (

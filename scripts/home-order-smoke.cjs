@@ -41,7 +41,13 @@ async function run() {
       await page.goto("http://localhost:8081/", { waitUntil: "domcontentloaded" });
       await page.getByRole("button", { name: /Seoul Stories, coming soon/ }).click();
       await page.getByText("Coming soon · Stories are in development.", { exact: true }).waitFor();
-      console.log(`Worlds before continue passed (${viewport.width}x${viewport.height})`);
+      await page.goto("http://localhost:8081/", { waitUntil: "domcontentloaded" });
+      // Tap inside the artwork, away from the text and Continue control.
+      const lesson = page.getByRole("button", { name: /^Continue lesson: Hello, Little Host!/ });
+      await lesson.click({ position: { x: 64, y: 56 } });
+      await page.waitForURL(url => url.pathname === "/play" && url.searchParams.get("id") === "hello-little-host");
+      await page.getByRole("button", { name: "Leave episode" }).waitFor();
+      console.log(`World order and resume from artwork passed (${viewport.width}x${viewport.height})`);
       await page.close();
     }
   } finally { await browser.close(); }

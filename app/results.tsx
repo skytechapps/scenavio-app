@@ -1,6 +1,6 @@
 import { Redirect, router } from "expo-router";
 import { View, Share, Platform } from "react-native";
-import { ArrowRight, RotateCcw, Share2, Trophy } from "lucide-react-native";
+import { ArrowRight, RotateCcw, Share2 } from "lucide-react-native";
 import { useState } from "react";
 import { Bonus, betweenEpisodes } from "@/ads/AdManager";
 import { catalog } from "@/content/catalog";
@@ -13,6 +13,7 @@ import { Button, color, Hit, panel, row, T } from "@/ui/kit";
 import { ListPage } from "@/ui/Shell";
 import { icon, space } from "@/ui/theme";
 import { WordCard } from "@/ui/WordCard";
+import { Vio } from "@/ui/Vio";
 
 export default function Results() {
   const { result, endings } = usePlayer();
@@ -44,14 +45,12 @@ export default function Results() {
       data={run.words.filter(id => glossary.has(id))} itemKey={id => id} renderItem={({ item }) => <WordCard word={glossary.get(item)!} preloadPronunciation />}>
       <View style={{ gap: space.xs }}>
         <View style={[row, { gap: space.xs }]}>
-          <Trophy size={icon.control} color={color.gold} />
-          <T variant="label" tint={color.gold}>
-            Episode complete
-          </T>
+          <Vio name="delighted" size={92} celebrate />
+          <View style={{ flex: 1, gap: space.micro }}>
+            <T variant="label" tint={color.gold}>Episode complete</T>
+            <T variant="title">{ending.title}</T>
+          </View>
         </View>
-        <T variant="title">
-          {ending.title}
-        </T>
         <T>
           {ending.outcome}
         </T>

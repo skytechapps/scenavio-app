@@ -5,6 +5,7 @@ import { useFonts } from "expo-font";
 import { color } from "@/ui/kit";
 import { AppState, View } from "react-native";
 import { MotionProvider, useMotionPreference } from "@/ui/Motion";
+import { VioLaunch } from "@/ui/VioLaunch";
 import { motion } from "@/ui/theme";
 import * as SplashScreen from "expo-splash-screen";
 import { prepareVideoCache } from "@/media/videoCache";
@@ -13,6 +14,7 @@ import { usePlayer } from "@/player/store";
 import { refreshRemoteCatalog, restoreRemoteCatalog } from "@/story/liveCatalog";
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
+SplashScreen.setOptions({ duration: 0 });
 
 export default function Layout() {
   return <MotionProvider><Routes /></MotionProvider>;
@@ -51,19 +53,24 @@ function Routes() {
     Bold: require("@expo-google-fonts/plus-jakarta-sans/700Bold/PlusJakartaSans_700Bold.ttf"),
     Heavy: require("@expo-google-fonts/plus-jakarta-sans/800ExtraBold/PlusJakartaSans_800ExtraBold.ttf"),
   });
-  if ((!loaded && !error) || !cacheReady) return <View style={{ flex: 1, backgroundColor: color.bg }} />;
+  const [screenReady, setScreenReady] = useState(false);
   return (
-    <View key="ready" style={{ flex: 1, backgroundColor: color.bg }} onLayout={() => { void SplashScreen.hideAsync().catch(() => {}); }}>
+    <View style={{ flex: 1, backgroundColor: color.bg }}>
       <StatusBar style="light" />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          animation: reduced ? "none" : "fade",
-          animationDuration: motion.screen,
-          contentStyle: { backgroundColor: color.bg },
-          title: "Scenavio",
-        }}
-      />
+      {cacheReady && (loaded || error) && (
+        <View style={{ flex: 1 }} onLayout={() => setScreenReady(true)}>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              animation: reduced ? "none" : "fade",
+              animationDuration: motion.screen,
+              contentStyle: { backgroundColor: color.bg },
+              title: "Scenavio",
+            }}
+          />
+        </View>
+      )}
+      <VioLaunch screenReady={screenReady} />
     </View>
   );
 }

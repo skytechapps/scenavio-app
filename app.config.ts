@@ -8,14 +8,14 @@ const config: ExpoConfig = {
   slug: "scenavio",
   scheme: "scenavio",
   version: "1.0.7",
-  icon: "./assets/icon.png",
+  icon: "./brand/icon.png",
   orientation: "default",
   userInterfaceStyle: "dark",
   backgroundColor: background,
   android: { package: "app.scenavio.mobile",
-    adaptiveIcon: { foregroundImage: "./assets/adaptive-foreground.png", backgroundColor: background } },
+    adaptiveIcon: { foregroundImage: "./brand/foreground.png", monochromeImage: "./brand/monochrome.png", backgroundColor: "#252939" } },
   ios: { bundleIdentifier: "app.scenavio.mobile", supportsTablet: true },
-  web: { bundler: "metro", favicon: "./assets/icon.png" },
+  web: { bundler: "metro", favicon: "./brand/favicon.png" },
   plugins: [
     "expo-router",
     "expo-font",
@@ -28,7 +28,7 @@ const config: ExpoConfig = {
       microphonePermission: "Allow Scenavio to listen when you practice speaking.",
       speechRecognitionPermission: "Allow Scenavio to recognize your spoken practice.",
     }],
-    ["expo-splash-screen", { backgroundColor: background, image: "./assets/icon.png", imageWidth: 115 }],
+    ["expo-splash-screen", { backgroundColor: background, image: "./brand/splash.png", imageWidth: 168 }],
     [
       "react-native-google-mobile-ads",
       {

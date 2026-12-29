@@ -57,7 +57,7 @@ export default function Vocabulary() {
           />
         </>
       ) : (
-        <EmptyState icon={BookOpen} title={filter === "Saved" ? "Your word collection starts here" : "No words here yet"}
+        <EmptyState pose="encouraging" title={filter === "Saved" ? "Your word collection starts here" : "No words here yet"}
           message="Tap a word in a transcript to hear it, then save it for practice."
           action={all.length ? "See all words" : "Explore worlds"}
           onPress={() => all.length ? setFilter("All") : router.navigate("/explore")} />

@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Animated, AppState, View } from "react-native";
+import Svg, { Circle, Defs, RadialGradient, Stop } from "react-native-svg";
 import Constants from "expo-constants";
 import { useIsFocused } from "@react-navigation/native";
 import { Mic, Square, Volume2 } from "lucide-react-native";
@@ -8,9 +9,9 @@ import { useVoice, VoiceFeedback } from "@/media/Player";
 import { usePlayer } from "@/player/store";
 import type { Language, Phrase, Segment, Word } from "@/story/schema";
 import { createSpeechCoach, practiceSteps } from "@/story/speechMatch";
-import { center, color, Hit, row, T } from "./kit";
+import { center, color, fill, Hit, row, T, useLayout } from "./kit";
 import { useMotionPreference } from "./Motion";
-import { PracticeReaction, type ReactionName } from "./PracticeReaction";
+import { Vio, type ReactionName } from "./Vio";
 import { radius, space, surface } from "./theme";
 
 // Expo Go and older builds may not contain the native module.
@@ -27,41 +28,81 @@ const locales: Record<Language, string> = {
   th: "th-TH", fr: "fr-FR", de: "de-DE", zh: "zh-CN",
 };
 
-function Microphone({ listening, disabled, onPress, status, reaction }: {
-  listening: boolean; disabled: boolean; onPress: () => void; status: string; reaction: ReactionName;
+function SoundWave({ volume, reverse }: { volume: Animated.Value; reverse?: boolean }) {
+  return <View style={[row, { gap: 4, flexDirection: reverse ? "row-reverse" : "row" }]}>
+    {[12, 24, 42, 28, 50, 32, 16].map((height, i) =>
+      <Animated.View key={i} style={{ height, width: 4, borderRadius: 2, backgroundColor: color.accent,
+        opacity: 1 - i * .1, transform: [{ scaleY: volume.interpolate({
+          inputRange: [0, .5, 1], outputRange: [.32, i % 2 ? .9 : .6, 1.1],
+        }) }] }} />)}
+  </View>;
+}
+
+function Microphone({ phase, onPress, status, reaction, compact }: {
+  phase: Phase; onPress: () => void; status: string; reaction: ReactionName; compact: boolean;
 }) {
+  const listening = phase === "listening";
+  const waiting = phase === "processing" || phase === "permission";
+  const success = phase === "success";
   const reduced = useMotionPreference();
   const volume = useRef(new Animated.Value(0)).current;
+  const glow = `glow${useId().replace(/\W/g, "")}`;
+  const [size, setSize] = useState(152);
+  const badge = compact ? 36 : 44;
   useEffect(() => {
     if (!listening || reduced || !speech) return;
     const sub = speech.addListener("volumechange", ({ value }) => {
       Animated.timing(volume, {
-        toValue: Math.max(0, Math.min(1, value / 10)), duration: 90, useNativeDriver: true,
+        toValue: Math.max(0, Math.min(1, value / 10)), duration: 90, useNativeDriver: true, isInteraction: false,
       }).start();
     });
     return () => { sub.remove(); volume.setValue(0); };
   }, [listening, volume, reduced]);
-  const bars = [8, 14, 22, 12, 28, 18, 10].map((height, i) =>
-    <Animated.View key={i} style={{ height, width: 4, borderRadius: 4, backgroundColor: color.accent,
-      opacity: listening ? 1 : 0.4, transform: [{ scaleY: volume.interpolate({
-        inputRange: [0, 1], outputRange: [listening ? 0.45 : 0.7, 1.35],
-      }) }] }} />);
-  return <View style={[row, { gap: space.xs }]}>
-    <View style={[center, { width: 72, height: 76 }]}>
-      {listening && <Animated.View style={{ position: "absolute", width: 72, height: 72, borderRadius: 36,
-        backgroundColor: color.accent, opacity: 0.25,
-        transform: [{ scale: volume.interpolate({ inputRange: [0, 1], outputRange: [1, 1.18] }) }] }} />}
-      <Hit label={listening ? "Finish speaking" : "Start speaking"} disabled={disabled}
-        onPress={onPress} style={[center, { width: 62, height: 62, borderRadius: 31, backgroundColor: color.accent }]}>
-        {listening ? <Square size={22} color={color.onPrimary} /> : <Mic size={26} color={color.onPrimary} />}
-      </Hit>
+  // Size the artwork from the space left after the dialogue and controls.
+  // Its absolute layer can't push the prompt down as Vio changes pose.
+  const character = <View pointerEvents="none" style={{ flexGrow: 1, minHeight: compact ? 98 : 118, maxHeight: 168 }}
+    onLayout={({ nativeEvent: { layout } }) => {
+      // The badge overlaps the lower edge of Vio's transparent SVG canvas.
+      setSize(Math.round(Math.min(190, (layout.height - badge) / .65, Math.max(96, layout.width - 112))));
+    }}>
+    <View style={[fill, center]}>
+      <View style={[row, center, { position: "absolute", top: success || waiting ? undefined : 0 }]}>
+        <Animated.View style={{ position: "absolute", opacity: listening ? .52 : .34,
+          transform: [{ scale: volume.interpolate({ inputRange: [0, 1], outputRange: [1, 1.2] }) }] }}>
+          <Svg width={size * 1.15} height={size} viewBox="0 0 100 100" preserveAspectRatio="none">
+            <Defs>
+              <RadialGradient id={glow}>
+                <Stop offset="0" stopColor={color.accent} />
+                <Stop offset="1" stopColor={color.accent} stopOpacity={0} />
+              </RadialGradient>
+            </Defs>
+            <Circle cx={50} cy={50} r={50} fill={`url(#${glow})`} />
+          </Svg>
+        </Animated.View>
+        {listening && <SoundWave volume={volume} reverse />}
+        <Vio name={reaction} size={size} celebrate={success} />
+        {listening && <SoundWave volume={volume} />}
+      </View>
+      {!success && !waiting && <View style={[center, { position: "absolute", bottom: 0, width: badge, height: badge,
+        borderRadius: badge / 2, borderWidth: 3, borderColor: color.panel, backgroundColor: color.accent }]}>
+        {listening ? <Square size={16} fill={color.onPrimary} color={color.onPrimary} /> :
+          <Mic size={compact ? 18 : 22} color={color.onPrimary} />}
+      </View>}
     </View>
-    <View style={{ alignItems: "center", flex: 1, gap: space.micro }}>
-      <T accessibilityLiveRegion="polite" variant="secondary" style={{ textAlign: "center" }}>{status}</T>
-      {listening && <View accessible={false} style={[row, { gap: 4 }]}>{bars}</View>}
-    </View>
-    <PracticeReaction name={reaction} />
   </View>;
+  const style = { flexGrow: 1, justifyContent: "center", gap: space.micro } as const;
+  const prompt = <T variant={success ? "section" : "button"} tint={success ? color.green : listening ? color.accent : color.text}
+    style={{ textAlign: "center" }} accessibilityLiveRegion="polite">{status}</T>;
+  if (success || waiting) return <View style={style} accessible accessibilityLiveRegion="polite"
+    accessibilityLabel={success ? "Speech recognized. Continuing." : status}>
+    {character}
+    {prompt}
+    {success && <T variant="secondary" tint={color.muted} style={{ textAlign: "center" }}>Continuing…</T>}
+  </View>;
+  return <Hit label={listening ? "Finish speaking" : "Start speaking"} onPress={onPress} style={style}>
+    {character}
+    {prompt}
+  </Hit>;
 }
 
 export function PracticeLine({ line, language, vocabulary, segments, onContinue, showReading, showTranslation,
@@ -72,6 +113,8 @@ export function PracticeLine({ line, language, vocabulary, segments, onContinue,
 }) {
   // Whole lines use the reel. An isolated recording loads only on explicit tap.
   const voice = useVoice(line);
+  const { height } = useLayout();
+  const compact = height < 770;
   const focused = useIsFocused();
   const level = usePlayer(p => p.profile.level);
   const coach = useMemo(() => createSpeechCoach(line, language, vocabulary, level), [line, language, vocabulary, level]);
@@ -117,7 +160,7 @@ export function PracticeLine({ line, language, vocabulary, segments, onContinue,
       const index = steps.findIndex(part => part.end > completed.current);
       setStepIndex(Math.max(0, index));
       feedback("retry", cue && showReading ? `Listen for “${cue}”, then repeat.` :
-        steps.length > 1 ? "Say just this part." : "Listen slowly, then repeat.", "coaching");
+        steps.length > 1 ? "Say just this part." : "Listen slowly, then repeat.", "encouraging");
       return;
     }
     const remaining = completed.current && showReading
@@ -125,7 +168,7 @@ export function PracticeLine({ line, language, vocabulary, segments, onContinue,
     if (hint && showReading) feedback("retry", `Almost there! Practice “${hint}” slowly.`, "encouraging");
     else if (remaining) feedback("retry", `Next: ${remaining}`, "encouraging");
     else if (close) feedback("retry", "Almost there! Try once more.", "encouraging");
-    else feedback("retry", "I couldn’t catch that. Try listening at 0.75×.", "coaching");
+    else feedback("retry", "I couldn’t catch that. Try listening at 0.75×.", "encouraging");
   }
 
   useEffect(() => {
@@ -272,10 +315,13 @@ export function PracticeLine({ line, language, vocabulary, segments, onContinue,
   const status = listening ? "Listening…" : phase === "processing" ? "Checking…" :
     phase === "permission" ? "Waiting for permission…" : example ? "Listen to the line" :
     hearingPart ? "Listen to this part" : message || (step ? "Tap to repeat" : "Tap to speak");
-  return <View style={[surface, { padding: space.sm, gap: space.xs }]}>
-    <View style={{ gap: space.micro }}>
-      <T variant="label" tint={color.accent}>YOUR TURN</T>
-      <T variant="native">{line.text}</T>
+  return <View style={[surface, { paddingHorizontal: space.sm, paddingVertical: compact ? space.micro : space.sm,
+    gap: compact ? space.micro : space.xs, flexGrow: 1 }]}>
+    <View style={{ gap: compact ? 0 : space.micro }}>
+      <View style={height < 680 ? [row, { flexWrap: "wrap", columnGap: space.xs }] : { gap: compact ? 0 : space.micro }}>
+        <T variant="label" tint={color.accent}>YOUR TURN</T>
+        <T variant="native">{line.text}</T>
+      </View>
       {showReading && !!line.reading && line.reading !== line.text &&
         <T variant="reading" tint={color.muted}>
           {line.reading.trim().split(/\s+/).map((word, i) =>
@@ -284,16 +330,7 @@ export function PracticeLine({ line, language, vocabulary, segments, onContinue,
       {showTranslation && !step && <T variant="secondary">{line.translations?.en ?? line.meaning}</T>}
     </View>
     {videoFailed && <VoiceFeedback voice={voice} />}
-    {phase === "success" ? <View accessible accessibilityLabel="Speech recognized. Continuing."
-      accessibilityLiveRegion="polite" style={[row, center, {
-        gap: space.sm, padding: space.sm, backgroundColor: "#163426", borderRadius: radius.control,
-      }]}>
-      <PracticeReaction name={reaction} celebrate />
-      <View style={{ flexShrink: 1 }}>
-        <T variant="section" tint={color.green}>{message}</T>
-        <T variant="secondary" tint={color.muted}>Continuing…</T>
-      </View>
-    </View> : <>
+    {phase !== "success" && <>
       {step && stepIndex !== null && <View style={{ padding: space.xs, borderRadius: radius.control, backgroundColor: color.selected }}>
         <View style={[row, { gap: space.xs }]}>
           <View style={{ flex: 1 }} accessibilityLiveRegion="polite">
@@ -326,12 +363,12 @@ export function PracticeLine({ line, language, vocabulary, segments, onContinue,
           <T variant="button" tint={unavailable ? color.onPrimary : color.muted}>{unavailable ? "Continue" : "Skip"}</T>
         </Hit>
       </View>
-      <Microphone listening={listening} status={status} reaction={example || hearingPart ? "listening" : reaction}
-        disabled={phase === "processing" || phase === "permission"}
-        onPress={listening ? finishSpeaking : () => { void start(); }} />
-      <T variant="meta" tint={color.muted} style={{ textAlign: "center" }}>
-        Your device’s speech service may process audio online.
-      </T>
     </>}
+    <Microphone phase={phase} status={status} compact={compact}
+      reaction={phase === "processing" ? "thinking" : example || hearingPart ? "listening" : reaction}
+      onPress={listening ? finishSpeaking : () => { void start(); }} />
+    {phase !== "success" && <T variant="meta" tint={color.muted} style={{ textAlign: "center" }}>
+      {compact ? "Your device may process speech online." : "Your device’s speech service may process audio online."}
+    </T>}
   </View>;
 }

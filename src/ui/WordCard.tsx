@@ -14,6 +14,9 @@ export function WordCard({ word, practice = false, preloadPronunciation = false 
   const [revealed, reveal] = useState(!practice);
   const audio = useVoice(word, false, undefined, preloadPronunciation);
   const example = useVoice(word.example, false, undefined, preloadPronunciation);
+  // An optional sentence recording can be missing even when the word plays.
+  const [clip, setClip] = useState<"word" | "sentence">("word");
+  const voice = clip === "word" ? audio : example;
   const selected = words.includes(word.id);
   return (
     <View style={panel}>
@@ -34,6 +37,7 @@ export function WordCard({ word, practice = false, preloadPronunciation = false 
             icon={Volume2}
             selected={audio.playing}
             onPress={() => {
+              setClip("word");
               example.pause();
               audio.replay();
             }}
@@ -48,10 +52,9 @@ export function WordCard({ word, practice = false, preloadPronunciation = false 
         />
         </View>
         <View style={{ height: 36 * Math.max(1, fontScale), width: 100, alignItems: "flex-end" }}>
-          {((audio.available && (audio.loading || audio.failed || audio.playing)) ||
-            (example.available && (example.loading || example.failed || example.playing))) && (
+          {voice.available && (voice.loading || voice.failed || voice.playing) && (
             <T accessibilityLiveRegion="polite" numberOfLines={2} variant="meta" tint={color.muted} style={{ textAlign: "right" }}>
-              {(audio.failed || example.failed) ? "Couldn’t load" : (audio.loading || example.loading) ? "Loading…" : "Playing"}
+              {voice.failed ? "Couldn’t load" : voice.loading ? "Loading…" : "Playing"}
             </T>
           )}
         </View>
@@ -73,6 +76,7 @@ export function WordCard({ word, practice = false, preloadPronunciation = false 
               secondary
               icon={Volume2}
               onPress={() => {
+                setClip("sentence");
                 audio.pause();
                 example.replay(0.75);
               }}

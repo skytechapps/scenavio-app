@@ -1,15 +1,14 @@
 import { useState } from "react";
 import { router } from "expo-router";
 import { View } from "react-native";
-import { ArrowRight, BookOpen, Check, MessageCircle, Play, Sparkles, Volume2 } from "lucide-react-native";
+import { ArrowRight, BookOpen, Check, MessageCircle, Play, Volume2 } from "lucide-react-native";
 import { catalog, languages, worlds } from "@/content/catalog";
 import { journeys } from "@/story/journey";
 import { usePlayer } from "@/player/store";
-import { Button, Chip, color, Hit, Meter, row, T } from "@/ui/kit";
+import { Button, Chip, color, Hit, Meter, row, T, useLayout } from "@/ui/kit";
+import { Vio } from "@/ui/Vio";
 import { Page, Section } from "@/ui/Shell";
 import { icon, radius, space, surface } from "@/ui/theme";
-
-const steps = ["Language", "How it works"] as const;
 
 function Feature({ symbol: Icon, title, description }: {
   symbol: typeof Play; title: string; description: string;
@@ -29,6 +28,8 @@ function Feature({ symbol: Icon, title, description }: {
 }
 
 export default function Onboarding() {
+  const { inner, fontScale } = useLayout();
+  const stacked = inner / fontScale < 300;
   const { profile, selectedLanguage, selectedWorld, update } = usePlayer();
   const available = journeys(worlds, catalog);
   const initial =
@@ -68,7 +69,7 @@ export default function Onboarding() {
       <View style={{ gap: space.xs }}>
         <View style={[row, { justifyContent: "space-between" }]}>
           <T variant="label" tint={color.accent}>
-            Step {step} of 2
+            Step {step} of 2 · {step === 1 ? "Language" : "How it works"}
           </T>
           <Hit label="Skip" style={{ justifyContent: "center" }} onPress={() => finish(false)}>
             <T variant="button" tint={color.muted}>
@@ -77,29 +78,23 @@ export default function Onboarding() {
           </Hit>
         </View>
         <Meter value={step / 2} />
-        <View style={[row, { justifyContent: "space-between", gap: space.xs }]}>
-          {steps.map((label, index) => (
-            <T key={label} variant="meta" tint={index + 1 === step ? color.accent : color.muted}
-              style={{ flex: 1, textAlign: index === 0 ? "left" : "right" }}>
-              {label}
-            </T>
-          ))}
+      </View>
+      <View style={[surface, { padding: space.md, flexDirection: stacked ? "column" : "row",
+        alignItems: "center", gap: space.xs }]}>
+        <Vio name={step === 1 ? "ready" : "listening"} size={stacked ? 112 : Math.min(160, inner * 0.37)} />
+        <View style={{ flex: stacked ? undefined : 1, gap: space.xs }}>
+          <T variant="title" style={{ textAlign: stacked ? "center" : "left" }}>
+            {step === 1 ? <>Hi, I’m <T size={24} weight="bold" tint={color.accent}>Vio!</T></> : "Ready for your first story?"}
+          </T>
+          <T variant="secondary" tint={color.muted} style={{ textAlign: stacked ? "center" : "left" }}>
+            {step === 1 ? "I’m your listening companion. Let’s learn a language, one story at a time." :
+              "When it’s your turn to speak, I’ll listen and help you practice."}
+          </T>
         </View>
       </View>
       {step === 1 ? (
         <>
-          <View style={[surface, { padding: space.lg, gap: space.sm, backgroundColor: color.selected }]}>
-            <View style={[row, { gap: space.xs }]}>
-              <Sparkles size={icon.control} color={color.accent} />
-              <T variant="label" tint={color.accent}>YOUR STORY STARTS HERE</T>
-            </View>
-            <T variant="title">Learn a language, one story at a time.</T>
-            <T variant="secondary" tint={color.muted}>
-              Explore conversations, make choices, and practice words you can use in real life.
-            </T>
-          </View>
           <Section title="Language you're interested in">
-            <T variant="secondary" tint={color.muted}>Choose a language with stories available now.</T>
             <View style={chips}>
               {[...new Set(available.map((x) => x.language))].map((lang) => (
                 <Chip
@@ -131,12 +126,6 @@ export default function Onboarding() {
         </>
       ) : (
         <>
-          <View style={{ gap: space.xs }}>
-            <T variant="title">Ready for your first story?</T>
-            <T variant="secondary" tint={color.muted}>
-              Here’s how you’ll learn with Scenavio.
-            </T>
-          </View>
           <View style={{ gap: space.xs }}>
             <Feature symbol={Play} title="Watch a story" description="Meet characters and follow conversations at your own pace." />
             <Feature symbol={MessageCircle} title="Choose your response" description="Make choices and see how the story unfolds." />

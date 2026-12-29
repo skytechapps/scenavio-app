@@ -5,7 +5,7 @@ import { router } from "expo-router";
 import { episodesInSeries, inWorld, languages, worldById } from "@/content/catalog";
 import { toggle, usePlayer } from "@/player/store";
 import type { EpisodeInfo, Series, World } from "@/story/schema";
-import { Art, Button, center, color, Hit, row, T, useLayout } from "./kit";
+import { Art, center, color, Hit, row, T, useLayout } from "./kit";
 import { grid, icon, layout, radius, size, space, surface } from "./theme";
 import { WorldArtwork } from "./WorldArtwork";
 import { OfflineButton } from "./OfflineButton";
@@ -98,30 +98,33 @@ export function FeaturedLesson({
   action: string;
   description?: string;
 }) {
-  const { width, fontScale } = useLayout();
+  const { width, inner, fontScale } = useLayout();
+  const beside = width >= layout.tablet;
+  const compactAction = !beside && inner / fontScale < 320;
   return (
-    <DetailHero artwork={<Art name={episode.image} position={episode.imagePosition} />}>
-      <T variant="section">{episode.title}</T>
-      {!!description && (
-        <T variant="secondary" tint={color.muted}>
-          {description}
-        </T>
-      )}
-      <View
-        style={[
-          row,
-          {
-            flexWrap: "wrap",
-            gap: space.xs,
-            justifyContent: "space-between",
-            alignItems: width / fontScale < 300 ? "flex-start" : "center",
-          },
-        ]}
-      >
-        <Meta ep={episode} />
-        <Button text={`${action} lesson`} icon={Play} onPress={() => play(episode.id)} />
+    <Hit label={`${action} lesson: ${episode.title}, ${episode.minutes} min, ${episode.level}`}
+      onPress={() => play(episode.id)}
+      style={[surface, { overflow: "hidden", flexDirection: beside ? "row" : "column" }]}>
+      <View style={{ width: beside ? "43%" : "100%", aspectRatio: size.artwork, backgroundColor: color.elevated }}>
+        <Art name={episode.image} position={episode.imagePosition} />
+        <View style={{ position: "absolute", right: space.xs, bottom: space.xs, backgroundColor: color.scrim,
+          paddingHorizontal: space.xs, paddingVertical: space.micro, borderRadius: radius.small }}>
+          <T variant="meta">{episode.minutes} min · {episode.level}</T>
+        </View>
       </View>
-    </DetailHero>
+      <View style={{ flex: beside ? 1 : undefined, padding: space.sm, gap: space.sm,
+        flexDirection: beside ? "column" : "row", alignItems: beside ? "flex-start" : "center", justifyContent: "center" }}>
+        <View style={{ flex: beside ? undefined : 1, gap: 2 }}>
+          <T variant="card" weight="bold">{episode.title}</T>
+          {!!description && <T variant="secondary" tint={color.muted} numberOfLines={2}>{description}</T>}
+        </View>
+        <View style={[row, center, { gap: space.micro, backgroundColor: color.primary, paddingHorizontal: space.sm,
+          paddingVertical: space.xs, minHeight: 40, borderRadius: radius.control }]}>
+          <Play size={icon.small} color={color.onPrimary} fill={color.onPrimary} />
+          {!compactAction && <T variant="button" tint={color.onPrimary}>{action}</T>}
+        </View>
+      </View>
+    </Hit>
   );
 }
 export function SeriesCard({ series }: { series: Series }) {
@@ -261,6 +264,53 @@ export function EpisodeGrid({ items }: { items: EpisodeInfo[] }) {
   );
 }
 
+/** Keep the short Home queue in balanced rows, without an orphan fourth card. */
+export function UpNext({ items }: { items: EpisodeInfo[] }) {
+  const { inner, fontScale } = useLayout();
+  const minColumn = 336 * Math.max(1, fontScale);
+  const columns = items.length === 3 && inner >= 3 * minColumn ? 3 :
+    items.length % 2 === 0 && inner >= 2 * minColumn ? 2 : 1;
+  const width = (inner - 2 * surface.borderWidth) / columns;
+  const available = width - space.xs - space.micro - 1;
+  // Reserve a readable text column. Wider offline actions wrap as a group.
+  const copy = 120 * fontScale;
+  const thumbnail = Math.min(104, Math.max(size.target, available - 2 * size.target - copy - space.sm));
+  const playWidth = Math.min(available, thumbnail + space.xs + copy);
+  const runs = usePlayer(p => p.runs);
+  return (
+    <View style={[surface, { flexDirection: "row", flexWrap: "wrap", overflow: "hidden" }]}>
+      {items.map((ep, i) => (
+        <View key={ep.id} style={[row, {
+          width: `${100 / columns}%`, flexWrap: "wrap", justifyContent: "flex-end",
+          paddingLeft: space.xs, paddingRight: space.micro, paddingVertical: space.xs,
+          borderColor: color.line, borderTopWidth: i >= columns ? 1 : 0, borderLeftWidth: i % columns ? 1 : 0,
+        }]}>
+          <Hit label={`Play ${ep.title}`} onPress={() => play(ep.id)}
+            style={[row, { flexGrow: 1, flexBasis: playWidth, gap: space.xs }]}>
+            <View style={{ width: thumbnail, height: Math.max(size.target, thumbnail / size.artwork),
+              borderRadius: radius.small, overflow: "hidden", backgroundColor: color.elevated }}>
+              <Art name={ep.image} position={ep.imagePosition} />
+              {ep.episode_number != null && <View style={{ position: "absolute", bottom: 0, left: 0,
+                backgroundColor: color.overlay, borderTopRightRadius: radius.small, paddingHorizontal: space.micro }}>
+                <T variant="meta" weight="semi">E{ep.episode_number}</T>
+              </View>}
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <T variant="button">{ep.title}</T>
+              <Meta ep={ep} />
+              {!!runs[ep.id] && <T variant="meta" tint={color.accent}>In progress</T>}
+            </View>
+          </Hit>
+          <View style={row}>
+            <Save id={ep.id} title={ep.title} />
+            <OfflineButton ep={ep} />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 const homeWorldSummaries: Record<string, string> = {
   japan: "My First Days in Japan: meet the Tanaka family and ...",
 };
@@ -308,6 +358,7 @@ function WorldCard({
           gap: space.micro,
           justifyContent: "center",
           flex: horizontal ? 1 : undefined,
+          flexGrow: 1,
         }}
       >
         <T variant="card">{world.title}</T>
@@ -316,7 +367,7 @@ function WorldCard({
             {description ?? world.description}
           </T>
         )}
-        <View style={[row, { gap: space.micro }]}>
+        <View style={[row, { gap: space.micro, marginTop: featured ? "auto" : undefined }]}>
           {active && <Check size={icon.small} color={color.accent} />}
           <T variant="meta" style={{ flexShrink: 1 }} tint={episodes.length ? color.muted : color.accent}>
             {status}

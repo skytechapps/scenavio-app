@@ -1,7 +1,6 @@
 import { router } from "expo-router";
 import { View } from "react-native";
 import { useState } from "react";
-import { Bookmark } from "lucide-react-native";
 import { catalog } from "@/content/catalog";
 import { usePlayer } from "@/player/store";
 import { maxOfflineSlots } from "@/media/offlinePlan";
@@ -50,7 +49,7 @@ export default function Saved() {
       </View>
       {!available.length && (
         <EmptyState
-          icon={Bookmark}
+          pose="ready"
           title={filter === "Downloaded" ? "No downloaded episodes yet" : "Keep a story for later"}
           message={filter === "Downloaded" ? "Use the download icon on an episode to find it here." : "Use the bookmark on an episode to find it here."}
           action="Explore worlds"

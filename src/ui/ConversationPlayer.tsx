@@ -35,6 +35,7 @@ import { Bone, Button, center, color, fill, Hit, row, T, useLayout } from "./kit
 import { LearningSheet, type Sheet } from "./LearningSheet";
 import { useMotionPreference } from "./Motion";
 import { PracticeLine } from "./PracticeLine";
+import { Vio } from "./Vio";
 import { time, Transcript } from "./Transcript";
 import { icon, layout, radius, size, space, surface, type } from "./theme";
 
@@ -61,7 +62,10 @@ export function PlayerLoading({ ep }: { ep: Episode }) {
       </View>
       <View style={{ flexDirection: split ? "row" : "column", gap: space.sm, flex: 1, minHeight: 0 }}>
         <View style={{ width: media, gap: 0 }}>
-          <Bone width={media} height={mediaHeight} radius={0} />
+          <View style={center}>
+            <Bone width={media} height={mediaHeight} radius={0} />
+            <View style={[fill, center]}><Vio name="thinking" size={Math.min(104, mediaHeight)} /></View>
+          </View>
           <View style={{ backgroundColor: color.panel, padding: space.sm, gap: space.xs }}>
             <T accessibilityLiveRegion="polite" variant="meta" tint={color.muted}>Loading episode…</T>
             <Bone width="78%" height={16} />
@@ -444,8 +448,13 @@ export function ConversationPlayer({ ep }: { ep: Episode }) {
           </View>
         </View>
         {roleSelection && <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }}>
-          <T variant="section">Choose your role</T>
-          <T tint={color.muted}>Pick a character to practice their lines. The story will start from the beginning.</T>
+          <View style={[row, { gap: space.sm }]}>
+            <Vio name="listening" size={84} />
+            <View style={{ flex: 1, gap: space.micro }}>
+              <T variant="section">Choose your role</T>
+              <T variant="secondary" tint={color.muted}>I’m Vio. I’ll listen and help you practice your character’s lines.</T>
+            </View>
+          </View>
           {reel.cast.map((actor) => <Hit key={actor.id} label={`Practice as ${actor.name}`}
             onPress={() => p.practice(actor.id)} style={[surface, row, { padding: space.md, gap: space.sm }]}>
             <View style={{ flex: 1 }}>
@@ -454,7 +463,7 @@ export function ConversationPlayer({ ep }: { ep: Episode }) {
             </View>
             <ArrowRight size={icon.control} color={color.accent} />
           </Hit>)}
-          <T variant="meta" tint={color.muted}>Your existing lesson progress will be kept.</T>
+          <T variant="meta" tint={color.muted}>Practice starts at the beginning. Your lesson progress is saved.</T>
         </ScrollView>}
         {!roleSelection && !full && tab === "Practice" && <View style={[row, { gap: space.xs, paddingHorizontal: space.sm, paddingBottom: space.xs }]}
           accessible accessibilityRole="progressbar"
@@ -479,6 +488,7 @@ export function ConversationPlayer({ ep }: { ep: Episode }) {
                   {p.loading && !p.failed && !p.hasFrame && (
                     <View pointerEvents="none" style={fill}>
                       <Bone height={videoWidth / size.artwork} radius={0} />
+                      {!practiceTurn && <View style={[fill, center]}><Vio name="thinking" size={104} /></View>}
                     </View>
                   )}
                   {!practiceTurn && <Hit label="Toggle playback" onPress={p.toggle} style={fill}><View /></Hit>}
@@ -527,7 +537,9 @@ export function ConversationPlayer({ ep }: { ep: Episode }) {
           >
             {deciding && <Decision player={p} />}
             {!full && !deciding && tab === "Practice" && <View style={practiceTurn ? { flex: 1, minHeight: 0 } : { maxHeight: "44%" }}>
-              <ScrollView contentContainerStyle={{ paddingHorizontal: space.sm, paddingVertical: space.micro, gap: space.xs }}>
+              <ScrollView contentContainerStyle={{ paddingHorizontal: space.sm, paddingVertical: space.micro,
+                gap: practiceTurn && height < 680 ? 0 : space.xs,
+                flexGrow: practiceTurn ? 1 : 0 }}>
                 {!practiceTurn && <T variant="label" tint={color.muted}>Choose your character</T>}
                 <View style={[row, { flexWrap: "wrap", gap: space.micro }]}>{reel.cast.map(actor => (
                   <Hit key={actor.id} label={`Practice as ${actor.name}`} active={p.practiceActor === actor.id}
