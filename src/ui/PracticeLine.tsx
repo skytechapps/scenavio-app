@@ -131,6 +131,7 @@ export function PracticeLine({ line, language, vocabulary, segments, onContinue,
   const completed = useRef(0);
   const attempts = useRef(0);
   const session = useRef(false);
+  const asking = useRef(false);
   const generation = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const next = useRef(onContinue);
@@ -184,7 +185,9 @@ export function PracticeLine({ line, language, vocabulary, segments, onContinue,
       return;
     }
     const state = AppState.addEventListener("change", value => {
-      if (value === "background") reset();
+      // Android pauses the app while its permission dialog is open. Keep the
+      // pending start() alive so granting access begins listening on return.
+      if (value === "background" && !asking.current) reset();
     });
     const subscriptions = speech ? [
       speech.addListener("result", event => {
@@ -258,8 +261,19 @@ export function PracticeLine({ line, language, vocabulary, segments, onContinue,
         feedback("unavailable", "Speech recognition isn’t available here. You can listen or continue.");
         return;
       }
-      const permission = await speech.requestPermissionsAsync();
+      // Check first: requesting an already-granted permission still opens a
+      // system activity on some Android builds and would interrupt listening.
+      let permission = await speech.getPermissionsAsync();
       if (generation.current !== attempt) return;
+      if (!permission.granted) {
+        asking.current = true;
+        try {
+          permission = await speech.requestPermissionsAsync();
+        } finally {
+          asking.current = false;
+        }
+        if (generation.current !== attempt) return;
+      }
       if (!permission.granted) {
         feedback("unavailable", "Microphone or speech access is off. Check your device settings.");
         return;

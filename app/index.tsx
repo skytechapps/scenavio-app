@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { ScrollView, View } from "react-native";
 import { Redirect, router } from "expo-router";
 import { Check, ChevronDown } from "lucide-react-native";
+import { Sponsored } from "@/ads/AdManager";
 import { catalog, languages, series, worlds } from "@/content/catalog";
 import { episodeById, glossary } from "@/content/pack";
 import { day, usePlayer } from "@/player/store";
@@ -222,6 +223,7 @@ export default function Home() {
           </T>
         </View>
       )}
+      <Sponsored />
     </Page>
   );
 }

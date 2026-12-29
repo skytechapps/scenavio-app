@@ -5,7 +5,7 @@ import Svg, { Circle } from "react-native-svg";
 import { Hit, T, color } from "./kit";
 import { usePlayer } from "@/player/store";
 import { downloadEpisode, episodeSize, isOfflineEpisode, removeOfflineEpisode } from "@/media/offlineDownload";
-import { watchOfflineAdSlot } from "@/ads/AdManager";
+import { preloadOfflineAdSlot, useAdsReady, watchOfflineAdSlot } from "@/ads/AdManager";
 import { episodeById } from "@/content/pack";
 import { maxOfflineSlots } from "@/media/offlinePlan";
 import type { EpisodeInfo } from "@/story/schema";
@@ -21,7 +21,9 @@ function formatSize(bytes?: number) {
 
 export function OfflineButton({ ep }: { ep: EpisodeInfo }) {
   const { offline, offlineAdSlot } = usePlayer();
+  const adsReady = useAdsReady();
   const [size, setSize] = useState<number | undefined>();
+  const [adBusy, setAdBusy] = useState(false);
   const status = useDownloadProgress(state => state.episodes[ep.id]);
   const active = useDownloadProgress(state => state.active);
   const busy = status?.status === "downloading";
@@ -29,6 +31,10 @@ export function OfflineButton({ ep }: { ep: EpisodeInfo }) {
   const max = maxOfflineSlots(offlineAdSlot);
   const down = offline.includes(ep.id);
   const full = !down && offline.length >= max;
+  useEffect(() => {
+    if (!adsReady || !full || offlineAdSlot) return;
+    preloadOfflineAdSlot();
+  }, [adsReady, full, offlineAdSlot]);
   useEffect(() => {
     if (Platform.OS !== "web" && down && !isOfflineEpisode(ep.id)) {
       const state = usePlayer.getState();
@@ -90,18 +96,43 @@ export function OfflineButton({ ep }: { ep: EpisodeInfo }) {
       void download();
     }
     async function watchAd() {
-      if (useDownloadProgress.getState().active) return;
-      const earned = await watchOfflineAdSlot().catch(() => false);
-      if (!earned) return;
-      const state = usePlayer.getState();
-      state.update({ offlineAdSlot: true });
-      void download();
+      if (useDownloadProgress.getState().active || adBusy) return;
+      setAdBusy(true);
+      try {
+        const outcome = await watchOfflineAdSlot().catch(() => "unavailable" as const);
+        if (outcome === "unavailable") {
+          if (Platform.OS !== "web") {
+            Alert.alert("Ad not available", "No ad is available right now. Please try again later.");
+          }
+          return;
+        }
+        if (outcome !== "earned") return;
+        const state = usePlayer.getState();
+        state.update({ offlineAdSlot: true });
+        void download();
+      } finally {
+        setAdBusy(false);
+      }
+    }
+    function confirmWatchAd() {
+      if (Platform.OS === "web") {
+        void watchAd();
+        return;
+      }
+      Alert.alert(
+        "Unlock another offline slot",
+        "Watch a short ad to unlock one more offline download slot. You’ll get the slot after the ad finishes.",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Watch ad", onPress: () => void watchAd() },
+        ],
+      );
     }
     return (
       <View style={{ flexDirection: "row", gap: 4 }}>
         <Hit
           label={`Replace an offline download for ${ep.title}`}
-          disabled={!!active}
+          disabled={!!active || adBusy}
           onPress={replace}
           style={{ minHeight: 36 }}
         >
@@ -109,16 +140,20 @@ export function OfflineButton({ ep }: { ep: EpisodeInfo }) {
             Replace
           </T>
         </Hit>
-        {!offlineAdSlot && (
+        {!offlineAdSlot && adsReady && (
           <Hit
             label={`Watch an ad for another offline slot for ${ep.title}`}
-            disabled={!!active}
-            onPress={() => void watchAd()}
+            disabled={!!active || adBusy}
+            onPress={confirmWatchAd}
             style={{ minHeight: 36 }}
           >
-            <T size={12} tint={color.accent}>
-              Ad
-            </T>
+            {adBusy ? (
+              <ActivityIndicator size="small" color={color.accent} />
+            ) : (
+              <T size={12} tint={color.accent}>
+                Watch ad
+              </T>
+            )}
           </Hit>
         )}
       </View>

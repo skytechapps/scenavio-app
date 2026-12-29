@@ -106,10 +106,19 @@ export function Page({ children, narrow, ...frame }: PageProps) {
 }
 
 /** A single scroll owner: the filters, cards and footer travel together on native and web. */
-export function ListPage<Item>({ data, renderItem, itemKey, columns = 1, children, footer, narrow, ...frame }:
+export function ListPage<Item>({ data, renderItem, itemKey, columns = 1, children, footer, narrow,
+  scrollKey, restoreOffset = 0, onScrollOffset, ...frame }:
   PageProps & { data: readonly Item[]; renderItem: (info: { item: Item; index: number }) => React.ReactElement; itemKey: (item: Item) => string;
-    columns?: number; footer?: React.ReactElement }) {
+    columns?: number; footer?: React.ReactElement; scrollKey?: string; restoreOffset?: number; onScrollOffset?: (offset: number) => void }) {
   const width = usePageWidth(narrow);
+  const list = React.useRef<FlatList<readonly Item[]>>(null);
+  const restore = React.useRef<number | undefined>(undefined);
+  React.useEffect(() => {
+    if (scrollKey === undefined) return;
+    restore.current = restoreOffset;
+    const frame = requestAnimationFrame(() => list.current?.scrollToOffset({ offset: restoreOffset, animated: false }));
+    return () => cancelAnimationFrame(frame);
+  }, [scrollKey]); // Restore only when changing views, not on every scroll.
   const rows = React.useMemo(() => {
     const grouped = [];
     for (let i = 0; i < data.length; i += columns) grouped.push(data.slice(i, i + columns));
@@ -117,7 +126,14 @@ export function ListPage<Item>({ data, renderItem, itemKey, columns = 1, childre
   }, [columns, data]);
   return (
     <Frame {...frame}>
-      <FlatList style={{ flex: 1, alignSelf: "center", width }}
+      <FlatList ref={list} style={{ flex: 1, alignSelf: "center", width }}
+        onScroll={event => onScrollOffset?.(event.nativeEvent.contentOffset.y)} scrollEventThrottle={100}
+        onContentSizeChange={() => {
+          if (restore.current !== undefined) {
+            list.current?.scrollToOffset({ offset: restore.current, animated: false });
+            restore.current = undefined;
+          }
+        }}
         keyboardShouldPersistTaps="handled" data={rows} keyExtractor={items => itemKey(items[0])}
         initialNumToRender={4} windowSize={5} renderItem={({ item: items, index }) => (
           <View style={{ flexDirection: columns === 1 ? "column" : "row", gap: space.sm }}>

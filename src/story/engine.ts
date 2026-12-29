@@ -77,6 +77,18 @@ export function validate(pack: Pack) {
   }
   for (const ep of pack.episodes) {
     ref(worlds, ep.world);
+    if (ep.learning !== undefined) {
+      const learning = ep.learning;
+      if (!learning || typeof learning !== "object" || typeof learning.topic !== "string" ||
+          !learning.topic.trim() || learning.topic.length > 100 ||
+          [learning.category, learning.curriculumStage].some(value =>
+            value !== undefined && (typeof value !== "string" || !value.trim() || value.length > 160)) ||
+          [learning.objectives, learning.skills, learning.tags, learning.keyExpressions].some(values =>
+            values !== undefined && (!Array.isArray(values) || values.length > 50 ||
+              values.some(value => typeof value !== "string" || !value.trim() || value.length > 300)))) {
+        throw Error(`Invalid learning metadata: ${ep.id}`);
+      }
+    }
     ref(clips, ep.intro?.animation);
     unique(ep.scenes);
     unique(ep.scenes.flatMap((s) => (s.ending ? [s.ending] : [])));

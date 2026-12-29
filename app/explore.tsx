@@ -1,88 +1,162 @@
-import React, { useState } from "react";
-import { TextInput, View } from "react-native";
-import { Search, X } from "lucide-react-native";
-import { Sponsored } from "@/ads/AdManager";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Modal, Pressable, ScrollView, TextInput, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { Search, SlidersHorizontal, X, ArrowDownUp } from "lucide-react-native";
 import { catalog, languages, series, worlds } from "@/content/catalog";
-import { episodeLanguage } from "@/story/journey";
-import { usePlayer } from "@/player/store";
-import { DiscoveryWorlds, EpisodeCard, EpisodeRow, SeriesCard, useEpisodeGrid } from "@/ui/DiscoveryCards";
+import { episodeTopic, exploreTopics, findLessons, emptyExploreFilters, type ExploreFilters, type ExploreSort } from "@/story/explore";
+import { useCatalogRevision } from "@/story/liveCatalog";
+import { ComingWorldCard, ExploreLessonCard, ExploreWorldCard, TopicCard } from "@/ui/ExploreCards";
+import { SeriesCard } from "@/ui/DiscoveryCards";
 import { EmptyState, ListPage, Section } from "@/ui/Shell";
-import { center, Chip, color, Hit, row, T, useLayout } from "@/ui/kit";
-import { fonts, icon, size, space, surface, type } from "@/ui/theme";
+import { Button, center, Chip, color, Hit, row, T, useLayout } from "@/ui/kit";
+import { fonts, icon, layout, radius, size, space, surface, type } from "@/ui/theme";
+import { useMotionPreference } from "@/ui/Motion";
+
+type Mode = "Worlds" | "Lessons";
+const sorts: ExploreSort[] = ["Learning order", "Shortest", "Difficulty"];
 
 export default function Explore() {
+  const revision = useCatalogRevision();
+  const [mode, setMode] = useState<Mode>("Worlds");
+  const offsets = useRef<Record<Mode, number>>({ Worlds: 0, Lessons: 0 });
   const [query, setQuery] = useState("");
-  const [language, setLanguage] = useState("All");
-  const [level, setLevel] = useState("All");
-  const [category, setCategory] = useState("All");
+  const [debounced, setDebounced] = useState("");
+  const [filters, setFilters] = useState<ExploreFilters>(emptyExploreFilters);
+  const [draft, setDraft] = useState<ExploreFilters>(emptyExploreFilters);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false);
+  const [sort, setSort] = useState<ExploreSort>("Learning order");
   const [focus, setFocus] = useState(false);
-  const { compact } = useLayout();
-  const { selectedWorld } = usePlayer();
-  const published = worlds.filter((world) => catalog.some((episode) => episode.world === world.id));
-  const visibleWorlds = worlds.filter((world) => world.publicationStatus !== "draft" &&
-    `${world.title} ${world.description} ${world.tags.join(" ")}`.toLowerCase().includes(query.trim().toLowerCase()));
-  const languageFor = (worldId: string, episode: typeof catalog[number]) => {
-    const world = worlds.find((item) => item.id === worldId);
-    return world ? episodeLanguage(episode, world) : undefined;
-  };
-  const availableLanguages = [...new Set(catalog.map((ep) => languageFor(ep.world, ep)).filter((item) => item !== undefined))];
-  const levels = [...new Set(catalog.map((ep) => ep.level))];
-  const categories = [...new Set([...published.flatMap((world) => world.tags), ...catalog.flatMap((ep) => [
-    ...(ep.series ? [ep.series] : []), ...(ep.categories ?? []), ...(ep.tags ?? []),
-  ])])];
-  const matching = catalog.filter((ep) => {
-    const world = published.find((item) => item.id === ep.world);
-    if (!world) return false;
-    const seriesTitle = series.find((item) => item.world === ep.world && item.id === ep.series)?.title ?? "";
-    const text = `${ep.title} ${ep.location} ${ep.series ?? ""} ${seriesTitle} ${world.title}`.toLowerCase();
-    return text.includes(query.trim().toLowerCase())
-      && (language === "All" || languageFor(ep.world, ep) === language)
-      && (level === "All" || ep.level === level)
-      && (category === "All" || ep.series === category || world.tags.includes(category) ||
-        ep.categories?.includes(category) || ep.tags?.includes(category));
-  });
-  const { columns, cardWidth } = useEpisodeGrid(matching.length);
-  const groups = [
-    { label: "Language", items: ["All", ...availableLanguages], value: language, select: setLanguage },
-    { label: "Difficulty", items: ["All", ...levels], value: level, select: setLevel },
-    { label: "Series & categories", items: ["All", ...categories], value: category, select: setCategory },
-  ];
-  return (
-    <ListPage data={matching} columns={columns} itemKey={ep => ep.id} footer={<Sponsored />}
-      renderItem={({ item }) => columns === 1 ? <EpisodeRow episode={item} /> : <EpisodeCard episode={item} width={cardWidth} />}>
+  const { inner, fontScale } = useLayout();
+  const reduced = useMotionPreference();
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(query), 180);
+    return () => clearTimeout(timer);
+  }, [query]);
+  const topics = useMemo(() => exploreTopics(catalog), [revision]);
+  const matching = useMemo(() => findLessons(catalog, worlds, series, languages, debounced, filters, sort),
+    [revision, debounced, filters, sort]);
+  const allSearch = useMemo(() => findLessons(catalog, worlds, series, languages, debounced, emptyExploreFilters, "Learning order"),
+    [revision, debounced]);
+  const available = worlds.filter(world => catalog.some(ep => ep.world === world.id));
+  const q = debounced.trim().toLocaleLowerCase();
+  const visibleWorlds = available.filter(world => !q ||
+    `${world.title} ${world.description} ${world.tags.join(" ")} ${languages[world.language]}`.toLocaleLowerCase().includes(q) ||
+    allSearch.some(ep => ep.world === world.id));
+  const coming = worlds.filter(world => world.publicationStatus !== "draft" && !available.some(item => item.id === world.id) &&
+    (!q || `${world.title} ${world.description} ${world.tags.join(" ")}`.toLocaleLowerCase().includes(q)));
+  const matchedSeries = q ? series.filter(group => catalog.some(ep => ep.world === group.world && ep.series === group.id) &&
+    `${group.title} ${group.description ?? ""}`.toLocaleLowerCase().includes(q)) : [];
+  const langOptions = [...new Set(catalog.map(ep => ep.language ?? worlds.find(w => w.id === ep.world)?.language).filter(Boolean))];
+  const levelOptions = [...new Set(catalog.map(ep => ep.level))];
+  const seriesOptions = series.filter(group => catalog.some(ep => ep.world === group.world && ep.series === group.id));
+  const topicWidth = inner / fontScale >= 280 ? (inner - space.sm) / 2 : inner;
+  const chipTopics = topics.slice(0, 12);
+  if (filters.topic !== "All" && topics.includes(filters.topic) && !chipTopics.includes(filters.topic)) chipTopics.push(filters.topic);
+  const openFilters = () => { setDraft(filters); setFilterOpen(true); };
+  const chooseTopic = (topic: string) => { setFilters({ ...emptyExploreFilters, topic }); setMode("Lessons"); };
+
+  return <>
+    <ListPage data={mode === "Lessons" ? matching : []} itemKey={ep => ep.id}
+      scrollKey={mode} restoreOffset={offsets.current[mode]} onScrollOffset={offset => { offsets.current[mode] = offset; }}
+      renderItem={({ item }) => <ExploreLessonCard episode={item} />}>
       <T variant="title">Explore</T>
-      <View style={[surface, row, { gap: space.xs, paddingHorizontal: space.sm, borderColor: focus ? color.focus : color.line }]}>
-        <Search size={icon.control} color={color.muted} />
-        <TextInput accessibilityLabel="Search stories" placeholder="Search stories, worlds or series"
-          placeholderTextColor={color.muted} value={query} onChangeText={setQuery}
-          onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} returnKeyType="search"
-          style={{ flex: 1, minWidth: 0, minHeight: size.target, color: color.text, fontSize: type.body.size, fontFamily: fonts.regular }} />
-        {!!query && <Hit label="Clear search" style={center} onPress={() => setQuery("")}><X size={icon.small} color={color.muted} /></Hit>}
-      </View>
-      {visibleWorlds.some((world) => world.type !== "universal") && <Section title="Cultural worlds" compact>
-        <DiscoveryWorlds items={visibleWorlds.filter((world) => world.type !== "universal")} active={selectedWorld} horizontal />
-      </Section>}
-      {visibleWorlds.some((world) => world.type === "universal") && <Section title="Universal worlds" compact>
-        <DiscoveryWorlds items={visibleWorlds.filter((world) => world.type === "universal")} active={selectedWorld} horizontal />
-      </Section>}
-      <Section title="Discover stories">
-        <View style={{ flexDirection: compact ? "column" : "row", gap: space.xs }}>
-          {groups.filter(group => group.items.length > 1).map(group =>
-            <View key={group.label} style={{ flex: compact ? undefined : 1 }}>
-              <T variant="label" tint={color.muted}>{group.label}</T>
-              <View style={[row, { flexWrap: "wrap", columnGap: space.micro }]}>
-                {group.items.map(value => <Chip key={value}
-                  text={group.label === "Language" && value !== "All" ? languages[value as keyof typeof languages] : value.replace(/[-_]/g, " ")}
-                  selected={group.value === value} onPress={() => group.select(value)} />)}
-              </View>
-            </View>)}
+      <View style={[row, { gap: space.xs }]}>
+        <View style={[surface, row, { flex: 1, minWidth: 0, gap: space.xs, paddingHorizontal: space.sm,
+          borderColor: focus ? color.focus : color.line }]}>
+          <Search size={icon.control} color={color.muted} />
+          <TextInput accessibilityLabel="Search stories, topics or worlds" placeholder="Search stories, topics or worlds"
+            placeholderTextColor={color.muted} value={query} onChangeText={setQuery}
+            onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} returnKeyType="search"
+            style={{ flex: 1, minWidth: 0, minHeight: size.target, color: color.text, fontSize: type.body.size, fontFamily: fonts.regular }} />
+          {!!query && <Hit label="Clear search" style={center} onPress={() => setQuery("")}><X size={icon.small} color={color.muted} /></Hit>}
         </View>
-        <T accessibilityLiveRegion="polite" variant="meta" tint={color.muted}>{matching.length} {matching.length === 1 ? "story" : "stories"}</T>
-        {series.filter((item) => matching.some((ep) => ep.world === item.world && ep.series === item.id)).map((item) =>
-          <SeriesCard key={`${item.world}-${item.id}`} series={item} />)}
-        {!matching.length && <EmptyState pose="thinking" title="No matching stories" message="Try another title, language or difficulty."
-          action="Reset search and filters" onPress={() => { setQuery(""); setLanguage("All"); setLevel("All"); setCategory("All"); }} />}
-      </Section>
+        {mode === "Lessons" && <Hit label="Filter lessons" onPress={openFilters}
+          style={[surface, center, { width: size.target, height: size.target }]}>
+          <SlidersHorizontal size={icon.control} color={color.text} />
+        </Hit>}
+      </View>
+      <View style={[surface, row, { padding: space.micro }]}>
+        {(["Worlds", "Lessons"] as const).map(item => <Hit key={item} label={`${item} mode`} active={mode === item}
+          onPress={() => setMode(item)} style={[center, { flex: 1, borderRadius: radius.control,
+            backgroundColor: mode === item ? color.accent : color.transparent }]}>
+          <T variant="button" tint={mode === item ? color.onPrimary : color.text}>{item}</T>
+        </Hit>)}
+      </View>
+      {mode === "Worlds" ? <>
+        {!!visibleWorlds.length && <Section title="Available worlds">
+          <View style={{ gap: space.sm }}>{visibleWorlds.map(world =>
+            <ExploreWorldCard key={world.id} world={world} episodes={catalog.filter(ep => ep.world === world.id)} />)}</View>
+        </Section>}
+        {!q && !!topics.length && <Section title="Discover by topic">
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
+            {topics.slice(0, 4).map(topic => <TopicCard key={topic} topic={topic} width={topicWidth} onPress={() => chooseTopic(topic)} />)}
+          </View>
+        </Section>}
+        {!!matchedSeries.length && <Section title="Series">
+          {matchedSeries.map(group => <SeriesCard key={`${group.world}/${group.id}`} series={group} />)}
+        </Section>}
+        {!!q && !!allSearch.length && <Section title="Lessons">
+          {allSearch.slice(0, 3).map(ep => <ExploreLessonCard key={ep.id} episode={ep} />)}
+          {allSearch.length > 3 && <Button text={`View all ${allSearch.length} lessons`} secondary onPress={() => { setFilters(emptyExploreFilters); setMode("Lessons"); }} />}
+        </Section>}
+        {!!coming.length && <Section title="Coming soon">
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.xs }}>
+            {coming.map(world => <ComingWorldCard key={world.id} world={world} width={Math.min(150, inner * .4)} />)}
+          </ScrollView>
+        </Section>}
+        {!visibleWorlds.length && !matchedSeries.length && !allSearch.length && !coming.length &&
+          <EmptyState pose="thinking" title="No matching worlds or lessons" message="Try another search." action="Clear search" onPress={() => setQuery("")} />}
+      </> : <>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.micro }}>
+          {["All", ...chipTopics].map(topic => <Chip key={topic} text={topic} selected={filters.topic === topic}
+            onPress={() => setFilters(current => ({ ...current, topic }))} />)}
+        </ScrollView>
+        <View style={[row, { justifyContent: "space-between", gap: space.xs }]}>
+          <T variant="meta" tint={color.muted} accessibilityLiveRegion="polite">{matching.length} {matching.length === 1 ? "lesson" : "lessons"}</T>
+          <Hit label={`Sort lessons: ${sort}`} onPress={() => setSortOpen(true)}
+            style={[surface, row, { paddingHorizontal: space.xs, gap: space.micro }]}>
+            <ArrowDownUp size={icon.small} color={color.muted} /><T variant="meta">{sort}</T>
+          </Hit>
+        </View>
+        {!matching.length && <EmptyState pose="thinking" title="No lessons found" message="Try another topic or clear your filters."
+          action="Clear search and filters" onPress={() => { setQuery(""); setFilters(emptyExploreFilters); }} />}
+      </>}
     </ListPage>
-  );
+    <Modal transparent visible={filterOpen || sortOpen} animationType={reduced ? "none" : "fade"}
+      onRequestClose={() => { setFilterOpen(false); setSortOpen(false); }}>
+      <View style={{ flex: 1, backgroundColor: color.scrim, justifyContent: "flex-end", alignItems: "center" }}>
+        <Pressable accessibilityLabel="Close dialog" onPress={() => { setFilterOpen(false); setSortOpen(false); }}
+          style={{ flex: 1, alignSelf: "stretch" }} />
+        <SafeAreaView edges={["bottom"]} style={{ width: "100%", maxWidth: layout.reading, maxHeight: "85%",
+          backgroundColor: color.panel, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet }}>
+          <View style={[row, { paddingHorizontal: space.md, paddingTop: space.sm, justifyContent: "space-between" }]}>
+            <T variant="section">{filterOpen ? "Filter lessons" : "Sort lessons"}</T>
+            <Hit label="Close" onPress={() => { setFilterOpen(false); setSortOpen(false); }} style={center}><X size={icon.control} color={color.text} /></Hit>
+          </View>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.md, gap: space.md }}>
+            {filterOpen ? <>
+              {[
+                { title: "Language", key: "language" as const, values: ["All", ...langOptions as string[]], label: (v: string) => v === "All" ? "All" : languages[v as keyof typeof languages] },
+                { title: "Level", key: "level" as const, values: ["All", ...levelOptions], label: (v: string) => v },
+                { title: "Topic", key: "topic" as const, values: ["All", ...topics], label: (v: string) => v === "All" ? "All topics" : v },
+                { title: "Series", key: "series" as const, values: ["All", ...seriesOptions.map(s => `${s.world}/${s.id}`)],
+                  label: (v: string) => v === "All" ? "All series" : seriesOptions.find(s => `${s.world}/${s.id}` === v)?.title ?? v },
+              ].map(group => <View key={group.key} style={{ gap: space.micro }}>
+                <T variant="card">{group.title}</T>
+                <View style={[row, { flexWrap: "wrap", gap: space.micro }]}>
+                  {group.values.map(value => <Chip key={value} text={group.label(value)} selected={draft[group.key] === value}
+                    onPress={() => setDraft(current => ({ ...current, [group.key]: value }))} />)}
+                </View>
+              </View>)}
+            </> : sorts.map(value => <Chip key={value} text={value} selected={sort === value} onPress={() => { setSort(value); setSortOpen(false); }} />)}
+          </ScrollView>
+          {filterOpen && <View style={[row, { padding: space.md, gap: space.xs, justifyContent: "flex-end" }]}>
+            <Button secondary text="Reset" onPress={() => setDraft(emptyExploreFilters)} />
+            <Button text="Show lessons" onPress={() => { setFilters(draft); setFilterOpen(false); }} />
+          </View>}
+        </SafeAreaView>
+      </View>
+    </Modal>
+  </>;
 }

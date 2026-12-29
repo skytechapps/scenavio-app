@@ -6,10 +6,12 @@ import { installed, type StudioBundle } from "@/content/installed";
 import { glossary, pack } from "@/content/pack";
 import { isConversationBundle, mergeRemoteBundles, sameStory } from "./remoteCatalog";
 import { contentBaseUrl, registerRemoteSources } from "@/media/remoteSources";
+import { applyLearningSnapshot, parseLearningSnapshot } from "./learningMetadata";
 
 type Entry = { id: string; publishedAt: string };
 type Snapshot = { bundles: StudioBundle[]; entries: Entry[] };
 const CACHE = "scenavio-remote-catalog-v1";
+const LEARNING_CACHE = "scenavio-learning-catalog-v1";
 const listeners = new Set<() => void>();
 let revision = 0;
 let entries: Entry[] = [];
@@ -73,6 +75,10 @@ function parseEntries(value: unknown): Entry[] {
 
 export async function restoreRemoteCatalog() {
   try {
+    const metadata = await storage.getItem(LEARNING_CACHE);
+    if (metadata && metadata.length <= 1_000_000 && applyLearningSnapshot(JSON.parse(metadata))) notify();
+  } catch { /* Keep the bundled metadata when the cache is invalid. */ }
+  try {
     const text = await storage.getItem(CACHE);
     if (!text || text.length > 20_000_000) return;
     const snapshot = JSON.parse(text) as Snapshot;
@@ -102,6 +108,15 @@ export function refreshRemoteCatalog(): Promise<void> {
     const local = typeof __DEV__ !== "undefined" && __DEV__ && ["localhost", "127.0.0.1"].includes(parsed.hostname);
     if ((parsed.protocol !== "https:" && !(local && parsed.protocol === "http:")) ||
         parsed.username || parsed.password || parsed.search || parsed.hash) return;
+    const metadataRefresh = (async () => {
+      try {
+        const metadata = await getJson(`${base}/catalog/learning-v1.json`, 1_000_000);
+        if (parseLearningSnapshot(metadata)) {
+          await storage.setItem(LEARNING_CACHE, JSON.stringify(metadata));
+          if (applyLearningSnapshot(metadata)) notify();
+        }
+      } catch { /* Preserve last known metadata when offline or before the API is deployed. */ }
+    })();
     const index = await getJson(`${base}/catalog/v1.json`, 1_000_000) as { version?: number; episodes?: unknown };
     if (index.version !== 1 || !Array.isArray(index.episodes)) return;
     const newEntries = parseEntries(index.episodes);
@@ -126,6 +141,7 @@ export function refreshRemoteCatalog(): Promise<void> {
     await storage.setItem(CACHE, JSON.stringify({ bundles: next, entries: newEntries }));
     saved = next;
     apply(saved, newEntries);
+    await metadataRefresh;
   })().catch(() => {}).finally(() => { pending = undefined; });
   return pending;
 }

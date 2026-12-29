@@ -19,6 +19,16 @@ export type Series = {
   image: string;
 };
 export type ExperienceMode = "watch" | "practice" | "simulate";
+/** Optional for legacy packs; authored alongside the episode, never inferred from its title. */
+export type LearningMetadata = {
+  topic: string;
+  category?: string;
+  objectives?: string[];
+  skills?: string[];
+  tags?: string[];
+  keyExpressions?: string[];
+  curriculumStage?: string;
+};
 export type EpisodeInfo = {
   id: string;
   world: string;
@@ -33,6 +43,7 @@ export type EpisodeInfo = {
   categories?: string[];
   tags?: string[];
   objectives?: (string | { description: string; words: string[] })[];
+  learning?: LearningMetadata;
   location: string;
   level: "Beginner" | "Intermediate" | "Hard";
   series?: string;

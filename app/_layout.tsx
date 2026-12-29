@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
+import { initializeAds } from "@/ads/AdManager";
 import { color } from "@/ui/kit";
 import { AppState, View } from "react-native";
 import { MotionProvider, useMotionPreference } from "@/ui/Motion";
@@ -42,7 +43,10 @@ function Routes() {
     void refreshRemoteCatalog();
     const timer = setInterval(() => { void refreshRemoteCatalog(); }, 5 * 60 * 1000);
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") void refreshRemoteCatalog();
+      if (state === "active") {
+        void refreshRemoteCatalog();
+        void initializeAds();
+      }
     });
     return () => { clearInterval(timer); subscription.remove(); };
   }, [cacheReady]);
@@ -53,6 +57,11 @@ function Routes() {
     Bold: require("@expo-google-fonts/plus-jakarta-sans/700Bold/PlusJakartaSans_700Bold.ttf"),
     Heavy: require("@expo-google-fonts/plus-jakarta-sans/800ExtraBold/PlusJakartaSans_800ExtraBold.ttf"),
   });
+  useEffect(() => {
+    if (!cacheReady || (!loaded && !error)) return;
+    const timer = setTimeout(() => { void initializeAds(); }, 400);
+    return () => clearTimeout(timer);
+  }, [cacheReady, loaded, error]);
   const [screenReady, setScreenReady] = useState(false);
   return (
     <View style={{ flex: 1, backgroundColor: color.bg }}>

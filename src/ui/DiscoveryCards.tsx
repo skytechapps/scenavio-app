@@ -5,10 +5,12 @@ import { router } from "expo-router";
 import { episodesInSeries, inWorld, languages, worldById } from "@/content/catalog";
 import { toggle, usePlayer } from "@/player/store";
 import type { EpisodeInfo, Series, World } from "@/story/schema";
-import { Art, center, color, Hit, row, T, useLayout } from "./kit";
+import { Art, center, color, Hit, Meter, row, T, useLayout } from "./kit";
 import { grid, icon, layout, radius, size, space, surface } from "./theme";
 import { WorldArtwork } from "./WorldArtwork";
 import { OfflineButton } from "./OfflineButton";
+import { learningFor } from "@/story/learningMetadata";
+import { CompactArtworkLayout } from "./CompactArtworkLayout";
 
 export const play = (id: string) => router.push({ pathname: "/play", params: { id } });
 export const openWorld = (id: string) => router.push({ pathname: "/world", params: { id } });
@@ -60,32 +62,13 @@ function Thumbnail({ name, position, compact }: { name: string; position?: strin
   );
 }
 
-/** Wide artwork alongside copy on tablets; in reading order above it on phones. */
-export function DetailHero({ artwork, children }: PropsWithChildren<{ artwork: React.ReactNode }>) {
-  const { width } = useLayout();
-  const beside = width >= layout.tablet;
+/** Short summary beside artwork; variable-length content uses the full card width. */
+export function DetailHero({ artwork, summary, children }: PropsWithChildren<{ artwork: React.ReactNode; summary: React.ReactNode }>) {
   return (
-    <View
-      style={[
-        surface,
-        { overflow: "hidden", flexDirection: beside ? "row" : "column", alignItems: "center" },
-      ]}
-    >
-      <View
-        style={{ width: beside ? "43%" : "100%", aspectRatio: size.artwork, backgroundColor: color.elevated }}
-      >
-        {artwork}
-      </View>
-      <View
-        style={{
-          width: beside ? undefined : "100%",
-          flex: beside ? 1 : undefined,
-          padding: space.md,
-          gap: space.xs,
-        }}
-      >
+    <View style={[surface, { padding: space.sm }]}>
+      <CompactArtworkLayout artwork={artwork} summary={summary}>
         {children}
-      </View>
+      </CompactArtworkLayout>
     </View>
   );
 }
@@ -116,6 +99,8 @@ export function FeaturedLesson({
         flexDirection: beside ? "column" : "row", alignItems: beside ? "flex-start" : "center", justifyContent: "center" }}>
         <View style={{ flex: beside ? undefined : 1, gap: 2 }}>
           <T variant="card" weight="bold">{episode.title}</T>
+          {!!(learningFor(episode.id)?.topic ?? episode.learning?.topic) &&
+            <T variant="secondary" tint={color.muted}>{learningFor(episode.id)?.topic ?? episode.learning?.topic}</T>}
           {!!description && <T variant="secondary" tint={color.muted} numberOfLines={2}>{description}</T>}
         </View>
         <View style={[row, center, { gap: space.micro, backgroundColor: color.primary, paddingHorizontal: space.sm,
@@ -130,6 +115,14 @@ export function FeaturedLesson({
 export function SeriesCard({ series }: { series: Series }) {
   const episodes = episodesInSeries(series.world, series.id);
   const completed = usePlayer((p) => episodes.filter((ep) => p.endings[ep.id]?.length).length);
+  if (!episodes.length) return (
+    <View style={[surface, row, { padding: space.sm, gap: space.sm, minHeight: size.target }]}>
+      <View style={{ flex: 1, gap: space.micro }}>
+        <T variant="card">{series.title}</T>
+        <T variant="meta" tint={color.muted}>Coming soon</T>
+      </View>
+    </View>
+  );
   return (
     <Hit
       label={`Open series ${series.title}`}
@@ -151,6 +144,7 @@ export function SeriesCard({ series }: { series: Series }) {
             ? `${episodes.length} ${episodes.length === 1 ? "episode" : "episodes"} · ${completed} completed`
             : "Coming soon"}
         </T>
+        <Meter value={completed / episodes.length} />
       </View>
       <ChevronRight size={icon.small} color={color.muted} />
     </Hit>
@@ -161,24 +155,48 @@ export function EpisodeRow({
   episode,
   ordinal,
   description,
+  recommended,
+  learningPath,
 }: {
   episode: EpisodeInfo;
   ordinal?: number;
   description?: boolean;
+  recommended?: boolean;
+  learningPath?: boolean;
 }) {
   const state = useEpisodeState(episode.id);
   const { fontScale, width } = useLayout();
   const stacked = width / fontScale < 260;
+  if (learningPath) {
+    const action = state === "In progress" ? "Resume" : state === "Completed" ? "Replay" : "Start";
+    const topic = learningFor(episode.id)?.topic ?? episode.learning?.topic;
+    return <Hit label={`${action} ${episode.title}${topic ? `, ${topic}` : ""}, ${state}${recommended ? ", recommended next" : ""}`}
+      onPress={() => play(episode.id)}
+      style={[surface, { borderColor: recommended ? color.accent : color.line, padding: space.xs,
+        gap: space.xs, flexDirection: stacked ? "column" : "row", alignItems: stacked ? "stretch" : "center" }]}>
+      <Thumbnail name={episode.image} position={episode.imagePosition} compact />
+      <View style={{ flex: 1, minWidth: 0, gap: space.micro }}>
+        <T variant="card">{ordinal !== undefined ? `${String(ordinal).padStart(2, "0")}  ` : ""}{episode.title}</T>
+        {!!topic && <T variant="secondary" tint={color.muted}>{topic}</T>}
+        <T variant="meta" tint={color.muted}>{episode.minutes} min · {state === "Not started" && recommended ? "Recommended next" : state}</T>
+      </View>
+      <View style={[center, { width: size.target, minHeight: size.target }]}>
+        {state === "Completed" ? <Check size={icon.control} color={color.green} /> :
+          <Play size={icon.control} color={recommended ? color.accent : color.muted} />}
+      </View>
+    </Hit>;
+  }
   return (
     <View
       style={[
         surface,
         row,
-        { paddingHorizontal: space.xs, maxWidth: layout.reading, flexWrap: "wrap", gap: 2 },
+        { paddingHorizontal: space.xs, maxWidth: layout.reading, flexWrap: "wrap", gap: 2,
+          borderColor: recommended ? color.accent : color.line },
       ]}
     >
       <Hit
-        label={`Play ${episode.title}`}
+        label={`${state === "In progress" ? "Resume" : state === "Completed" ? "Replay" : "Start"} ${episode.title}${recommended ? ", recommended next" : ""}`}
         onPress={() => play(episode.id)}
         style={{
           flex: 1,
@@ -197,14 +215,16 @@ export function EpisodeRow({
             </T>
           )}
           <T variant="card">{episode.title}</T>
-          {description && (
+          {!!(learningFor(episode.id)?.topic ?? episode.learning?.topic) &&
+            <T variant="secondary" tint={color.muted}>{learningFor(episode.id)?.topic ?? episode.learning?.topic}</T>}
+          {description && !learningFor(episode.id)?.topic && !episode.learning?.topic && (
             <T variant="secondary" tint={color.muted}>
               {episode.description || episode.location}
             </T>
           )}
           <Meta ep={episode} />
           <T variant="meta" tint={state === "Completed" ? color.green : color.muted}>
-            {state}
+            {recommended && state === "Not started" ? "Recommended next" : state}
           </T>
         </View>
       </Hit>
@@ -227,6 +247,8 @@ export function EpisodeCard({ episode, width }: { episode: EpisodeInfo; width: n
             </T>
           )}
           <T variant="card">{episode.title}</T>
+          {!!(learningFor(episode.id)?.topic ?? episode.learning?.topic) &&
+            <T variant="secondary" tint={color.muted}>{learningFor(episode.id)?.topic ?? episode.learning?.topic}</T>}
           <Meta ep={episode} />
         </View>
       </Hit>
@@ -297,6 +319,8 @@ export function UpNext({ items }: { items: EpisodeInfo[] }) {
             </View>
             <View style={{ flex: 1, gap: 2 }}>
               <T variant="button">{ep.title}</T>
+              {!!(learningFor(ep.id)?.topic ?? ep.learning?.topic) &&
+                <T variant="secondary" tint={color.muted}>{learningFor(ep.id)?.topic ?? ep.learning?.topic}</T>}
               <Meta ep={ep} />
               {!!runs[ep.id] && <T variant="meta" tint={color.accent}>In progress</T>}
             </View>

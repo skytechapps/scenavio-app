@@ -7,12 +7,12 @@ const config: ExpoConfig = {
   name: "Scenavio",
   slug: "scenavio",
   scheme: "scenavio",
-  version: "1.0.7",
+  version: "1.0.9",
   icon: "./brand/icon.png",
   orientation: "default",
   userInterfaceStyle: "dark",
   backgroundColor: background,
-  android: { package: "app.scenavio.mobile",
+  android: { package: "app.scenavio.mobile", versionCode: 10,
     adaptiveIcon: { foregroundImage: "./brand/foreground.png", monochromeImage: "./brand/monochrome.png", backgroundColor: "#252939" } },
   ios: { bundleIdentifier: "app.scenavio.mobile", supportsTablet: true },
   web: { bundler: "metro", favicon: "./brand/favicon.png" },
@@ -32,7 +32,7 @@ const config: ExpoConfig = {
     [
       "react-native-google-mobile-ads",
       {
-        androidAppId: process.env.ADMOB_ANDROID_APP_ID || "ca-app-pub-3940256099942544~3347511713",
+        androidAppId: process.env.ADMOB_ANDROID_APP_ID || "ca-app-pub-6144672774920928~8917627836",
         iosAppId: process.env.ADMOB_IOS_APP_ID || "ca-app-pub-3940256099942544~1458002511",
       },
     ],

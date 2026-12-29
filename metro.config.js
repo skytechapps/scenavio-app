@@ -6,11 +6,15 @@ const config = getDefaultConfig(__dirname);
 if (process.env.SCENAVIO_REMOTE_ONLY === "1") {
   const remoteInstalled = path.join(__dirname, "src/content/installed-remote.ts");
   const remoteBreakfast = path.join(__dirname, "src/content/breakfastAssets-remote.ts");
-  if (!fs.existsSync(remoteInstalled) || !fs.existsSync(remoteBreakfast) ||
+  const remoteLearning = path.join(__dirname, "src/content/learning-metadata-remote.json");
+  if (![remoteInstalled, remoteBreakfast, remoteLearning].every(file => fs.existsSync(file)) ||
       process.env.EXPO_PUBLIC_REMOTE_ASSETS !== "1") {
     throw new Error("Prepare the remote-only registries and enable EXPO_PUBLIC_REMOTE_ASSETS=1 before building.");
   }
   config.resolver.resolveRequest = (context, moduleName, platform) => {
+    if (moduleName === "@/content/learning-metadata.json") {
+      return context.resolveRequest(context, remoteLearning, platform);
+    }
     if (moduleName === "@/content/installed" ||
         (path.dirname(context.originModulePath) === path.join(__dirname, "src/content") && moduleName === "./installed")) {
       return context.resolveRequest(context, remoteInstalled, platform);

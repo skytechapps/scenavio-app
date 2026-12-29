@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { View } from "react-native";
 import { useState } from "react";
+import { useAdsReady } from "@/ads/AdManager";
 import { catalog } from "@/content/catalog";
 import { usePlayer } from "@/player/store";
 import { maxOfflineSlots } from "@/media/offlinePlan";
@@ -14,6 +15,7 @@ export default function Saved() {
   const saved = usePlayer((p) => p.saved);
   const offline = usePlayer((p) => p.offline);
   const offlineAdSlot = usePlayer((p) => p.offlineAdSlot);
+  const adsReady = useAdsReady();
   const available = catalog.filter((episode) => {
     if (filter === "Saved") return saved.includes(episode.id);
     if (filter === "Downloaded") return offline.includes(episode.id);
@@ -42,7 +44,9 @@ export default function Saved() {
             <T variant="secondary" tint={color.muted}>
               {offlineAdSlot
                 ? "Two free slots and one extra slot unlocked by a rewarded ad."
-                : "Download up to 2 episodes for free. Replace a download anytime, or watch a rewarded ad to unlock one extra slot."}
+                : adsReady
+                  ? "Download up to 2 episodes for free. Replace a download anytime, or watch a short ad to unlock one extra slot."
+                  : "Download up to 2 episodes for free. Replace a download anytime."}
             </T>
           </View>
         )}

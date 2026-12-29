@@ -1,7 +1,8 @@
-import { router } from "expo-router";
-import { useState } from "react";
+import { router, useLocalSearchParams } from "expo-router";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { BookOpen } from "lucide-react-native";
+import { VocabularyBanner } from "@/ads/AdManager";
 import { EmptyState, ListPage } from "@/ui/Shell";
 import { space } from "@/ui/theme";
 import { Button, Chip, color, row, T } from "@/ui/kit";
@@ -10,16 +11,25 @@ import { glossary } from "@/content/pack";
 import { usePlayer } from "@/player/store";
 
 export default function Vocabulary() {
+  const { filter: initialFilter } = useLocalSearchParams<{ filter?: string }>();
   const { words, discovered } = usePlayer();
-  const [filter, setFilter] = useState("Saved");
+  const [filter, setFilter] = useState(initialFilter === "All" ? "All" : "Saved");
   const [practice, review] = useState<number | null>(null);
+  useEffect(() => {
+    if (initialFilter === "All") {
+      setFilter("All");
+      review(null);
+    }
+  }, [initialFilter]);
   const all = [...new Set([...words, ...discovered])].map((id) => glossary.get(id)!).filter(Boolean);
   const items = all.filter((w) =>
     filter === "Saved" ? words.includes(w.id) : filter === "All" || filter === w.category,
   );
   const current = practice !== null ? items[practice] : undefined;
   return (
-    <ListPage narrow data={current ? [] : items} itemKey={word => word.id} renderItem={({ item }) => <WordCard word={item} />}>
+    <ListPage narrow data={current ? [] : items} itemKey={word => word.id}
+      footer={current ? undefined : <VocabularyBanner />}
+      renderItem={({ item }) => <WordCard word={item} />}>
       <T variant="title">Vocabulary</T>
       <View style={[row, { flexWrap: "wrap", gap: 8 }]}>
         {["Saved", "All", ...new Set(all.map((w) => w.category))].map((f) => (

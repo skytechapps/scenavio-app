@@ -1,38 +1,48 @@
 import { Redirect, useLocalSearchParams } from "expo-router";
-import { inWorld, languages, seriesInWorld, worldById } from "@/content/catalog";
+import { View } from "react-native";
+import { inWorld, seriesInWorld, worldById } from "@/content/catalog";
+import { episodeById, glossary } from "@/content/pack";
 import { usePlayer } from "@/player/store";
-import { DetailHero, EpisodeRow, FeaturedLesson, SeriesCard } from "@/ui/DiscoveryCards";
-import { color, Meter, T } from "@/ui/kit";
-import { ListPage, Section } from "@/ui/Shell";
-import { WorldArtwork } from "@/ui/WorldArtwork";
+import { nextLesson } from "@/story/journey";
+import { useCatalogRevision } from "@/story/liveCatalog";
+import { SeriesCard } from "@/ui/DiscoveryCards";
+import { RecommendedLesson, VocabularyReviewCard, WorldOverview } from "@/ui/LearningJourney";
+import { color, T, useLayout } from "@/ui/kit";
+import { Page, Section } from "@/ui/Shell";
+import { space } from "@/ui/theme";
 
 export default function World() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  useCatalogRevision();
   const w = worldById(id);
-  const { endings, runs, active } = usePlayer();
+  const { endings, runs, active, words, discovered } = usePlayer();
+  const { inner, fontScale } = useLayout();
   if (!w) return <Redirect href="/explore" />;
   const eps = inWorld(id);
   const groups = seriesInWorld(id);
-  const standalone = eps.filter((ep) => !ep.series);
-  const availableLanguages = [...new Set(eps.map((ep) => ep.language ?? w.language))];
-  const count = eps.filter((ep) => endings[ep.id]?.length).length;
-  const current = eps.find((ep) => ep.id === active && runs[ep.id]) ?? eps.find((ep) => runs[ep.id]);
+  const recommendation = nextLesson(eps, runs, endings, active);
+  const completed = eps.filter(ep => endings[ep.id]?.length).length;
+  const next = recommendation?.action === "Replay" ? undefined : recommendation;
+  const worldWords = new Set(eps.flatMap(ep => episodeById(ep.id)?.vocabulary.map(word => word.id) ?? []));
+  const reviewCount = [...new Set([...words, ...discovered])].filter(word => worldWords.has(word) && glossary.has(word)).length;
+  const columns = inner / fontScale >= 700 ? 2 : 1;
   return (
-    <ListPage narrow detail={{ title: w.title, back: "/explore", backLabel: "Back to worlds" }}
-      data={standalone} itemKey={ep => ep.id} renderItem={({ item }) => <EpisodeRow episode={item} />}>
-      <DetailHero artwork={<WorldArtwork name={w.cover} />}>
-          {eps.length > 0 && <T variant="label" tint={color.accent}>{availableLanguages.map((lang) => languages[lang]).join(" · ")}</T>}
-          <T variant="body">{w.description}</T>
-          {eps.length > 0 ? <>
-            <T size={12} weight="bold">{count} of {eps.length} episodes complete</T>
-            <Meter value={count / eps.length} />
-          </> : <T variant="label" tint={color.accent}>Coming soon · Stories are in development.</T>}
-      </DetailHero>
-      {current && <Section title="Continue learning"><FeaturedLesson episode={current} action="Continue" /></Section>}
-      {groups.length > 0 && <Section title="Story series">
-        {groups.map((item) => <SeriesCard key={item.id} series={item} />)}
+    <Page detail={{ title: w.title, back: "/explore", backLabel: "Back to worlds" }}>
+      <WorldOverview world={w} episodes={eps} completed={completed} />
+      {next && <Section title={next.action === "Continue" ? "Continue learning" : completed ? "Next lesson" : "Your first lesson"}>
+        <RecommendedLesson episode={next.episode} resume={next.action === "Continue"} />
       </Section>}
-      {standalone.length > 0 && <T variant="section">More stories</T>}
-    </ListPage>
+      {eps.length > 0 && !next && <Section title="Journey complete">
+        <T variant="secondary" tint={color.muted}>You’ve completed all available episodes in this world. Revisit a story or review your words.</T>
+      </Section>}
+      {reviewCount > 0 && <VocabularyReviewCard count={reviewCount} />}
+      {groups.length > 0 && <Section title="Learning series">
+        <View style={{ flexDirection: columns === 2 ? "row" : "column", flexWrap: "wrap", gap: space.sm }}>
+          {groups.map(item => <View key={item.id} style={{ width: columns === 2 ? `49%` : "100%", flexGrow: columns === 2 ? 1 : 0 }}>
+            <SeriesCard series={item} />
+          </View>)}
+        </View>
+      </Section>}
+    </Page>
   );
 }
