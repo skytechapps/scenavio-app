@@ -1,6 +1,12 @@
 // Start the web server on localhost:8081 before running this smoke test.
 const { chromium } = require("playwright-core");
 
+async function assertNoVisibleContinue(page, name) {
+  const labels = await page.getByText("Continue learning", { exact: true }).all();
+  if ((await Promise.all(labels.map(label => label.isVisible()))).some(Boolean))
+    throw Error(`${name} should not repeat Continue learning`);
+}
+
 async function run() {
   const browser = await chromium.launch({
     headless: true,
@@ -24,7 +30,7 @@ async function run() {
       await page.getByText("Explore worlds", { exact: true }).waitFor();
       await page.getByText("Continue learning", { exact: true }).waitFor();
       const text = await page.locator("body").innerText();
-      if (text.indexOf("Explore worlds") > text.indexOf("Continue learning")) throw Error("Home sections are out of order");
+       if (text.indexOf("Continue learning") > text.indexOf("Explore worlds")) throw Error("Continue learning must precede discovery");
       const japan = page.getByRole("button", { name: /Japan Adventure, .* episodes complete/ });
       await japan.waitFor();
       await page.getByRole("button", { name: /Seoul Stories, coming soon/ }).waitFor();
@@ -37,7 +43,19 @@ async function run() {
       const card = await japan.boundingBox();
       if (viewport.width < 640 && (!card || card.width < 250)) throw Error("Featured world artwork is too narrow");
       await japan.click();
+      await page.waitForURL(url => url.pathname === "/world");
       await page.getByText("My First Days in Japan: meet the Tanaka family and find your place in a Tokyo household, from your first hello to a seat at the table.", { exact: true }).waitFor();
+      await page.getByText("Learning series", { exact: true }).waitFor();
+      await assertNoVisibleContinue(page, "World");
+      await page.goto("http://localhost:8081/series?world=japan&id=tanaka-family", { waitUntil: "domcontentloaded" });
+      await page.getByRole("button", { name: /^Chapter 1:/ }).waitFor();
+      await assertNoVisibleContinue(page, "Series");
+      await page.goto("http://localhost:8081/chapter?world=japan&series=tanaka-family&id=meet-the-family", { waitUntil: "domcontentloaded" });
+      await page.getByText("Chapter episodes", { exact: true }).waitFor();
+      await assertNoVisibleContinue(page, "Chapter");
+      const lastEpisode = page.getByRole("button", { name: /^(Start|Resume|Replay) .+/ }).last();
+      await lastEpisode.scrollIntoViewIfNeeded();
+      if (!await lastEpisode.isVisible()) throw Error("Last chapter episode should be reachable by scrolling");
       await page.goto("http://localhost:8081/", { waitUntil: "domcontentloaded" });
       await page.getByRole("button", { name: /Seoul Stories, coming soon/ }).click();
       await page.getByText("Coming soon · Stories are in development.", { exact: true }).waitFor();
